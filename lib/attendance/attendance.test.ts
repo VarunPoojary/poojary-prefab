@@ -156,10 +156,12 @@ describe("LocalAttendanceRepository", () => {
     await expect(repo.setRecord("u_sneha", today, { status: "present", location: null, projectId: null })).rejects.toThrow(/location/);
     const { updated } = await repo.bulkSet(["u_priya", "u_sneha"], today, { status: "present", location: "office", projectId: null });
     expect(updated).toBe(2);
+    // On a Sunday the demo data already has weekly-off holidays; count only what marking the day adds.
+    const mid = await repo.daySheet(today);
     const n = await repo.markDayHoliday(today);
     const after = await repo.daySheet(today);
     expect(after.summary.notLogged).toBe(0);
-    expect(after.summary.holiday).toBe(n);
+    expect(after.summary.holiday).toBe(mid.summary.holiday + n);
     expect(after.companyHoliday).toBe(true);
     expect((await repo.daySheet(today, { status: "present", location: "office" })).rows.map((r) => r.name)).toEqual(
       expect.arrayContaining(["Priya Deshmukh", "Sneha Kale"]),

@@ -8,7 +8,7 @@ A web app for running Poojary Prefab Pvt. Ltd.: from the first client enquiry, t
 | Quotation Maker | Quotation Maker | Admin, Staff | Step-by-step quotation form with live preview and PDF on the letterhead |
 | CRM | Enquiries, Clients | Admin, Staff | Clients with contacts; enquiries from first call to Finalised / Declined |
 | Projects | Projects, My tasks | Admin, Staff (own team) | Auto-created from Finalised enquiries; details, money, progress, timeline |
-| Dashboards | Factory dashboard, Site dashboard | Admin, roles given these pages | All projects' factory work by priority; every site's progress, delays, crews and daily updates (no money) |
+| Dashboards | Factory dashboard, Site dashboard | Admin, roles given these pages | All projects' factory work by priority, and every factory task to update from one list; every site's progress, delays, crews and daily updates (no money) |
 | Design | Design | Admin, roles given this page | Drawing team: every open project, its missing documents, and uploads of drawings and other documents (no money) |
 | Attendance | Attendance (+ project / employee tabs) | Admin, supervisors, site managers | Daily attendance at sites, factory and office; casual workers |
 | Expenses | Expenses (+ project tab) | Admin, Accountant, site managers | Request → accept → pay; budget vs actual |
@@ -137,7 +137,11 @@ person a role on their employee page → **Application login → Role**.
   Design page (plus Projects and My tasks if they also work on project tasks);
   a role with **Inventory** records every inventory entry (purchases, sales, issues, returns, adjustments, tool
   additions, moves and write-offs) for every project; only Admin cancels an entry. For a store keeper, create a role
-  with the Inventory page.
+  with the Inventory page;
+  a role with **Factory dashboard** may also update **factory-stage tasks** of every active project from the
+  dashboard's *All factory tasks* tab (post progress, mark complete, block / unblock, assign to a team member, set the
+  total), also on projects whose team it is not on. Other stages, names, weights and dates stay with the project's
+  team. For a factory manager, create a role such as "Factory head" with the Factory dashboard page.
 - Everything marked Admin-only below stays Admin-only for every custom role.
 - A role still given to a login can't be deleted; change those people's role first.
 
@@ -277,8 +281,9 @@ admins and roles with the Payroll page (needs `20261128000000_custom_roles.sql`)
 
 #### Factory dashboard (`/factory`) and Site dashboard (`/sites`)
 
-Read-only overviews across **all** active (and on-hold) projects for anyone whose role has the page (Settings →
-Roles and access). Neither shows money. Calculations live in `lib/dashboards/` (pure functions, unit-tested).
+Overviews across **all** active (and on-hold) projects for anyone whose role has the page (Settings → Roles and
+access). Neither shows money. The Site dashboard is read-only; the Factory dashboard's *All factory tasks* tab can
+update factory tasks. Calculations live in `lib/dashboards/` (pure functions, unit-tested).
 
 - **Factory dashboard** – projects whose factory stage is below 100%, as a **priority queue**: pinned projects first
   (*Pin to top* with a reason, visible to all), then blocked, behind, at risk, then the least spare time before the
@@ -289,6 +294,26 @@ Roles and access). Neither shows money. Calculations live in `lib/dashboards/` (
   against the rate needed, factory tasks due in 14 days, and factory delay reasons (90 days) by days lost.
   *At risk* = 7 days or less to spare, needing over 25% more than the current rate, or nothing produced for 4 weeks
   with dispatch within 3 weeks.
+- **Factory dashboard → All factory tasks** (`/factory?tab=tasks`) – every factory-stage task of every active and
+  on-hold project in one list, sorted by the **task's own due date** (its planned end, else the factory stage's end;
+  undated last). Each row: due ("3 days late", "in 5 days"), task and status (Not started / In progress / Blocked /
+  Completed, *Behind*), project and process, progress bar with done / total, who it's assigned to and the last
+  update.
+  - Tiles: open tasks, behind, blocked, due in 7 days, missing total. Filters: search (task, project, client), state
+    (all open, behind, blocked, due in 7 days, missing total, not started, done, everything), project, process,
+    person (or unassigned), *My projects*.
+  - Actions per task: **+ Update** (the same form as the Progress tab: date, quantity, delay reason when late,
+    photos), **Mark complete** (the same form with everything remaining filled in), **Mark blocked / Unblock** with a
+    reason, **Assign** (to a current team member; add people to the project's team first), **Set / change total**
+    (tasks without a total can't take progress). Click a task for its **history**: dates, done, assignee, block
+    reason, latest delay reason, every update with photos, and *Open in the project*.
+  - **Daily entry**: one sheet for a work date listing the open tasks of the current filters (not blocked, with a
+    total) – type what each did that day, pick a delay reason where a task is late, one note for all, *Save*. Each
+    row is saved on its own; refused rows stay open with the reason.
+  - **CSV** downloads the filtered list; **Print** prints it as the day's work plan.
+  - Every change is the same project change as on the Progress tab: the task, the Progress tab, the S-curve, the
+    project timeline and both dashboard tabs show it at once. On-hold projects are listed but locked (progress
+    can only be posted on active projects).
 - **Site dashboard** – **Daily updates**: for each active site with attendance on, today's *attendance* and
   *progress* (at least one update) and a 7-day strip (both / one / neither / still time / holiday), with *Log
   attendance* / *Post progress* links. **Site cards**, most behind first: overall % vs planned % today, each stage's
@@ -701,6 +726,11 @@ in as, the steps and the expected result (✅). To switch user: avatar → **Log
 | K15 | Admin | Permanent → *Move* 5 safety vests Factory → Nagpur with a return date → Nagpur → Inventory → *Return to factory* | Vests appear at Nagpur with the due date, then back at the factory; both moves on the timeline |
 | K16 | Admin | Timeline → *Cancel* the latest sale with a reason | Struck through with the reason; the store quantity goes back up. Cancelling a purchase whose stock was already used is refused |
 | K17 | Admin, then Priya | Settings → Roles → add "Store" with only *Inventory* → give it to Sneha → sign in as Priya (PM of Nagpur) | Sneha's menu shows Inventory only. Priya has no Inventory menu, but Nagpur → Inventory tab shows tools and material, read-only |
+| K18 | Admin | ☰ → *Factory dashboard* → *All factory tasks* | Tasks sorted by due date (Sanaswadi's late ones first); *Missing total* shows Talegaon's tasks; Nashik rows show *On hold* and no Update button |
+| K19 | Admin | Sanaswadi *Built-up welding* → *+ Update* 2 MT with a delay reason | The row shows +2 MT and "updated today"; Sanaswadi → Progress shows the same total; the timeline has "Built-up welding +2 MT …" |
+| K20 | Admin | *Daily entry* → Cutting 3, Shot blasting 1.5, reason only for Cutting → Save | "1 update saved, 1 refused"; Shot blasting stays open asking for a reason; choose it and save → both totals go up |
+| K21 | Admin | Welding ⋮ → *Mark blocked* with a reason → *Unblock*; Talegaon task → *Set total* 210 | Row turns *Blocked* with the reason, then back; the total is set and *Missing total* drops by one; both on the project timeline |
+| K22 | Admin, then Priya | Settings → Roles → add "Factory head" with only *Factory dashboard* → give it to Priya → as Priya update a Sanaswadi factory task (not on its team) | Works; Priya can't open Sanaswadi's project page; trying a non-factory task is refused |
 
 ### L. Phone checks (narrow window ≈ 390 px or a real phone)
 
@@ -822,6 +852,8 @@ Suggested tables: `quotations`, `clients`, `client_contacts`, `enquiries`, `enqu
 | Design screen (project cards, missing documents, order) | `components/design/DesignScreen.tsx`, `lib/dashboards/design.ts` |
 | Inventory rules (balances, checks, overdue, low stock), demo data | `lib/inventory/rules.ts`, `lib/inventory/local-repo.ts`, `lib/inventory/seed.ts` |
 | Inventory screens | `components/inventory/` (page, dialogs, project tab) |
+| Factory dashboard task list (order, flags, due-soon days) and its screen | `buildFactoryTaskList` in `lib/dashboards/factory.ts`, `components/dashboards/FactoryTasks.tsx` |
+| What the Factory dashboard role may change on a project | `factoryOnly`, `setFactoryTask` in `lib/projects/local-repo.ts` |
 | Inventory categories, units and reasons (defaults) | `DEFAULT_LISTS` in `lib/projects/config.ts` (edit in Settings → Lists) |
 | Project / employee tabs | `lib/projects/tabs.ts`, `lib/employees/tabs.ts` |
 | Attendance statuses, edit window (7 days), reminder times, photo distance | `lib/attendance/config.ts` |

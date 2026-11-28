@@ -1,3 +1,4 @@
+import { todayIso } from "./rules";
 import { SEED_ENQUIRY_DAYS_AGO, SEED_QUOTE_LINKS, seedEnquiryNumbers, seedQuoteId } from "./seed-links";
 import type { Client, Contact, Enquiry, EnquiryEvent, EnquiryStatus, LeadSource } from "./types";
 
@@ -375,7 +376,8 @@ const ENQUIRIES: EnquirySeed[] = [
   },
 ];
 
-const dateOnly = (t: number) => new Date(t).toISOString().slice(0, 10);
+// The local calendar date (as todayIso), not UTC: in India a UTC date is still yesterday until 5:30 AM.
+const dateOnly = (t: number) => todayIso(t);
 
 export function seedEnquiries(now: number): Enquiry[] {
   const numbers = seedEnquiryNumbers(now);

@@ -294,3 +294,19 @@ header :where(a, button, summary, [tabindex]):focus-visible {
     animation-duration: 1ms !important;
   }
 }
+
+/* Printing a list (e.g. Factory dashboard → All factory tasks → Print): only the .print-area is printed. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+  .print-area {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+  }
+}

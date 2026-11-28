@@ -170,6 +170,9 @@ export class ApiProjectRepository implements ProjectRepository {
   deleteTask(id: string, taskId: string) {
     return this.send<Project>("DELETE", `/projects/${id}/tasks/${taskId}`);
   }
+  setFactoryTask(id: string, taskId: string, patch: { total?: number | null; assignedTo?: string }) {
+    return this.send<Project>("PATCH", `/projects/${id}/tasks/${taskId}/factory`, patch);
+  }
   setBlocked(id: string, taskId: string, reason: string | null) {
     return this.send<Project>("POST", `/projects/${id}/tasks/${taskId}/block`, { reason });
   }

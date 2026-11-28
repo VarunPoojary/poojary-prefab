@@ -196,3 +196,42 @@ export interface SiteBoard {
   /** Stages past their planned end with no delay reason recorded. */
   unexplained: { projectId: string; code: string; stageKey: StageKey; plannedEnd: string; daysLate: number }[];
 }
+
+/* ---------- all factory tasks ---------- */
+
+/** One factory-stage task of an open project, for the Factory dashboard's task list. */
+export interface FactoryTaskItem {
+  projectId: string;
+  code: string;
+  projectName: string;
+  clientName: string;
+  projectStatus: "active" | "on_hold";
+  projectManagerId: string;
+  /** Current team (employee ids), for the Assign picker. */
+  team: string[];
+  /** The task as stored, for the update dialog. */
+  task: import("@/lib/projects/types").Task;
+  process: ProcessKey;
+  pct: number | null;
+  status: TaskStatus;
+  /** Task planned end, else the factory stage's planned end; "" when neither is set. */
+  due: string;
+  /** Days until due (negative = past due); null without a date. */
+  daysToDue: number | null;
+  behind: boolean;
+  daysLate: number;
+  /** Quantity left (total − completed); null when the total isn't set. */
+  remaining: number | null;
+  missingTotal: boolean;
+  lastUpdate: { date: string; by: string } | null;
+  /** Latest delay reason recorded on this task. */
+  latestDelay: { reason: string; at: string } | null;
+  /** Why it can't be updated from the dashboard (on-hold project). */
+  locked: string | null;
+}
+
+export interface FactoryTaskList {
+  today: string;
+  items: FactoryTaskItem[];
+  summary: { open: number; behind: number; blocked: number; dueSoon: number; missingTotal: number };
+}

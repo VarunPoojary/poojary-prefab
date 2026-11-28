@@ -5,12 +5,13 @@ import { attendanceRepo } from "@/lib/attendance";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { projectRepo } from "@/lib/projects";
 import { addDays, todayIso } from "@/lib/projects/rules";
-import { buildFactoryBoard } from "./factory";
+import { buildFactoryBoard, buildFactoryTaskList } from "./factory";
 import { buildSiteBoard } from "./site";
 
 /* Under ["projects", …] so every project and attendance change (they invalidate "projects") refreshes the boards. */
 export const boardKeys = {
   factory: ["projects", "board", "factory"] as const,
+  factoryTasks: ["projects", "board", "factory", "tasks"] as const,
   site: ["projects", "board", "site"] as const,
   design: ["projects", "board", "design"] as const,
 };
@@ -30,6 +31,16 @@ export function useFactoryBoard() {
       return buildFactoryBoard({ ...data, factoryWorkersToday, today });
     },
     refetchInterval: 60_000,
+  });
+}
+
+/** Every factory task of the open projects, by due date (Factory dashboard → All factory tasks). */
+export function useFactoryTasks(enabled = true) {
+  return useQuery({
+    queryKey: boardKeys.factoryTasks,
+    queryFn: async () => buildFactoryTaskList({ ...(await projectRepo.dashboardData("factory-dashboard")), today: todayIso() }),
+    refetchInterval: 60_000,
+    enabled,
   });
 }
 

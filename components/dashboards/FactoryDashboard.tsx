@@ -2,6 +2,7 @@
 
 import { ChevronDown, ChevronUp, ExternalLink, Pin, PinOff } from "lucide-react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { EmptyState, ErrorList, LoadingRows, PageContainer, PageHeader, useUserName } from "@/components/crm/ui";
 import { ProjectStatusBadge } from "@/components/projects/bits";
@@ -14,6 +15,7 @@ import { useFactoryBoard, useSetFactoryPin } from "@/lib/dashboards/hooks";
 import type { FactoryHealth, FactoryProjectRow } from "@/lib/dashboards/types";
 import { formatDate } from "@/lib/format";
 import { useList } from "@/lib/settings/hooks";
+import { FactoryTasks } from "./FactoryTasks";
 import { DelayList, HBars, LookaheadList, MissingDocs, PlanBar, PlanLegend, StatTile, WeekBars, sinceLabel } from "./parts";
 
 const HEALTH: Record<FactoryHealth, { label: string; cls: string }> = {
@@ -264,12 +266,43 @@ function ProjectCard({ row, rank, today }: { row: FactoryProjectRow; rank: numbe
 }
 
 /** Factory dashboard: every project's pending factory work, most urgent first. */
+/** Factory dashboard: the project priority queue, and every factory task with updates (?tab=tasks). */
 export function FactoryDashboard() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const tab = params.get("tab") === "tasks" ? "tasks" : "queue";
+  return (
+    <PageContainer wide>
+      <PageHeader title="Factory dashboard" subtitle="Pending factory work of every project, most urgent first, and every factory task to update. No money is shown here." />
+      <div className="mb-5 flex gap-2 print:hidden" role="tablist">
+        {(
+          [
+            ["queue", "Priority queue"],
+            ["tasks", "All factory tasks"],
+          ] as const
+        ).map(([k, l]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={tab === k}
+            onClick={() => router.replace(k === "queue" ? "/factory" : "/factory?tab=tasks", { scroll: false })}
+            className={`h-9 shrink-0 rounded-lg px-4 text-sm font-medium transition-colors ${tab === k ? "bg-red-900 text-white" : "bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"}`}
+          >
+            {l}
+          </button>
+        ))}
+      </div>
+      {tab === "tasks" ? <FactoryTasks /> : <PriorityQueue />}
+    </PageContainer>
+  );
+}
+
+function PriorityQueue() {
   const { data, isPending, error, refetch } = useFactoryBoard();
 
   return (
-    <PageContainer wide>
-      <PageHeader title="Factory dashboard" subtitle="Pending factory work of every project, most urgent first. No money is shown here." />
+    <>
       {error ? (
         <EmptyState title="Could not load the factory dashboard">
           <p className="mb-3">{error.message}</p>
@@ -336,6 +369,6 @@ export function FactoryDashboard() {
           </div>
         </div>
       )}
-    </PageContainer>
+    </>
   );
 }

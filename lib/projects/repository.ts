@@ -87,6 +87,8 @@ export interface ProjectRepository {
   updateTask(id: string, taskId: string, task: NewTask, reason?: string): Promise<Project>;
   deleteTask(id: string, taskId: string): Promise<Project>;
   setBlocked(id: string, taskId: string, reason: string | null): Promise<Project>;
+  /** Factory dashboard: set a quantity task's total and / or who it's assigned to (team members only). */
+  setFactoryTask(id: string, taskId: string, patch: { total?: number | null; assignedTo?: string }): Promise<Project>;
   addUpdate(id: string, taskId: string, update: NewUpdate): Promise<ProgressUpdate>;
   listUpdates(id: string, taskId?: string): Promise<ProgressUpdate[]>;
   recordStageDelay(id: string, stage: StageKey, reason: string, note: string): Promise<Delay>;

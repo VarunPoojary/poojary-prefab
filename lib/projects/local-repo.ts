@@ -271,11 +271,15 @@ export class LocalProjectRepository implements ProjectRepository {
   private canSee(p: Project, a: Actor) {
     return a.role === "admin" || onTeam(p, a.id, this.today());
   }
-  /** designAccess: a role with the Design page may also change projects it isn't on the team of. */
-  private find(list: Project[], id: string, a: Actor, designAccess = false) {
+  /**
+   * access: a role with the Design page ("design") or the Factory dashboard ("factory") may also reach projects it isn't
+   * on the team of. Factory access is then limited to factory-stage tasks (see factoryOnly).
+   */
+  private find(list: Project[], id: string, a: Actor, access: false | "design" | "factory" = false) {
     const p = list.find((x) => x.id === id);
     if (!p) throw new CrmNotFoundError("Project", id);
-    if (!this.canSee(p, a) && !(designAccess && roleHasPage(a.role, "design"))) throw new ProjectForbiddenError("You are not on this project's team.");
+    const extra = (access === "design" && roleHasPage(a.role, "design")) || (access === "factory" && roleHasPage(a.role, "factory-dashboard"));
+    if (!this.canSee(p, a) && !extra) throw new ProjectForbiddenError("You are not on this project's team.");
     return p;
   }
   /** What the actor may receive: Staff never get money. */
@@ -310,12 +314,12 @@ export class LocalProjectRepository implements ProjectRepository {
    */
   private async change(
     id: string,
-    opts: { admin?: boolean; allowClosed?: boolean; designAccess?: boolean },
+    opts: { admin?: boolean; allowClosed?: boolean; designAccess?: boolean; factoryAccess?: boolean },
     fn: (p: Project, a: Actor) => { project: Project; events?: EventInput[] },
   ): Promise<Project> {
     const a = opts.admin ? await this.admin() : await this.actor();
     const list = this.projects();
-    const current = this.find(list, id, a, opts.designAccess);
+    const current = this.find(list, id, a, opts.designAccess ? "design" : opts.factoryAccess ? "factory" : false);
     if (!opts.allowClosed && (current.status === "completed" || current.status === "cancelled"))
       throw new ValidationError([`This project is ${statusLabel(current.status).toLowerCase()}; reopen it to make changes.`]);
     const { project, events = [] } = fn(clone(current), a);
@@ -323,6 +327,11 @@ export class LocalProjectRepository implements ProjectRepository {
     this.saveProjects(list.map((x) => (x.id === id ? project : x)));
     this.log(events.map((e) => this.event(id, a.id, e)));
     return this.view(project, a);
+  }
+
+  /** Someone reaching the project only through the Factory dashboard may change factory-stage tasks only. */
+  private factoryOnly(p: Project, a: Actor, stage: Stage) {
+    if (!this.canSee(p, a) && stage.key !== "factory") throw new ProjectForbiddenError("The Factory dashboard can only change factory tasks.");
   }
 
   private notifyAdmins(items: Omit<NewNotification, "userId">[]) {
@@ -1092,9 +1101,44 @@ export class LocalProjectRepository implements ProjectRepository {
     });
   }
 
-  async setBlocked(id: string, taskId: string, reason: string | null): Promise<Project> {
-    return this.change(id, {}, (p, a) => {
+  /**
+   * The Factory dashboard's narrow task edit: the total (quantity tasks) and who it is assigned to. Name, weight and
+   * dates stay with the project's Progress tab.
+   */
+  async setFactoryTask(id: string, taskId: string, patch: { total?: number | null; assignedTo?: string }): Promise<Project> {
+    let notices: NewNotification[] = [];
+    const res = await this.change(id, { factoryAccess: true }, (p, a) => {
       const { stage, task } = this.findTask(p, taskId);
+      this.factoryOnly(p, a, stage);
+      const next: Task = { ...task };
+      const changes: string[] = [];
+      if (patch.total !== undefined && patch.total !== task.total) {
+        if (task.measure !== "quantity") throw new ValidationError(["Only quantity tasks have a total."]);
+        if (patch.total === null || !Number.isFinite(patch.total) || patch.total <= 0) throw new ValidationError(["Enter a total above zero."]);
+        if (patch.total < task.completed) throw new ValidationError([`The total can't be below what is already completed (${task.completed} ${task.unit}).`]);
+        next.total = patch.total;
+        changes.push(`total ${task.total ?? "empty"} → ${patch.total} ${task.unit}`);
+      }
+      if (patch.assignedTo !== undefined && patch.assignedTo !== task.assignedTo) {
+        this.checkAssignee(p, patch.assignedTo);
+        next.assignedTo = patch.assignedTo;
+        notices = this.assignNotice(p, next, a.id);
+        changes.push(`assigned to ${this.o.people.employees().find((e) => e.id === next.assignedTo)?.fullName ?? "nobody"}`);
+      }
+      if (!changes.length) return { project: p };
+      return {
+        project: { ...p, stages: p.stages.map((s) => (s.key === stage.key ? { ...s, tasks: s.tasks.map((t) => (t.id === taskId ? next : t)) } : s)) },
+        events: [{ type: "task", text: `Task “${task.name}” edited: ${changes.join("; ")}`, source: { kind: "task", id: taskId, stageKey: stage.key } }],
+      };
+    });
+    this.o.notifications.push(notices);
+    return res;
+  }
+
+  async setBlocked(id: string, taskId: string, reason: string | null): Promise<Project> {
+    return this.change(id, { factoryAccess: true }, (p, a) => {
+      const { stage, task } = this.findTask(p, taskId);
+      this.factoryOnly(p, a, stage);
       if (reason !== null && !reason.trim()) throw new ValidationError(["Give the reason the task is blocked."]);
       const blocked = reason === null ? null : { reason: reason.trim(), at: this.iso(), by: a.id };
       return {
@@ -1107,11 +1151,12 @@ export class LocalProjectRepository implements ProjectRepository {
   async addUpdate(id: string, taskId: string, input: NewUpdate): Promise<ProgressUpdate> {
     const a = await this.actor();
     const list = this.projects();
-    const p = this.find(list, id, a);
+    const p = this.find(list, id, a, "factory");
     if (p.status !== "active") throw new ValidationError([`Progress can only be posted on active projects (this one is ${statusLabel(p.status).toLowerCase()}).`]);
     const all = this.updates();
     if (input.id && all.some((u) => u.id === input.id)) return clone(all.find((u) => u.id === input.id)!);
     const { stage, task } = this.findTask(p, taskId);
+    this.factoryOnly(p, a, stage);
     if (stage.notApplicable) throw new ValidationError(["This stage is marked Not applicable."]);
     const check = checkUpdate(task, input, { today: this.today(), isAdmin: a.role === "admin" });
     if (check.issues.length) throw new ValidationError(check.issues);
@@ -1166,9 +1211,11 @@ export class LocalProjectRepository implements ProjectRepository {
 
   async listUpdates(id: string, taskId?: string): Promise<ProgressUpdate[]> {
     const a = await this.actor();
-    this.find(this.projects(), id, a);
+    const p = this.find(this.projects(), id, a, "factory");
+    // Through the Factory dashboard only: factory-stage updates.
+    const factoryOnly = !this.canSee(p, a);
     return this.updates()
-      .filter((u) => u.projectId === id && (!taskId || u.taskId === taskId))
+      .filter((u) => u.projectId === id && (!taskId || u.taskId === taskId) && (!factoryOnly || u.stageKey === "factory"))
       .sort((x, y) => y.workDate.localeCompare(x.workDate) || y.recordedAt.localeCompare(x.recordedAt));
   }
 

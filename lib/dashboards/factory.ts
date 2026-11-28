@@ -2,7 +2,7 @@
 import { addDays, daysBetween, daysLate, stageBehind, stagePct, taskBehind, taskPct, taskStatus } from "@/lib/projects/rules";
 import type { Delay, ProgressUpdate, Project, Stage, Task } from "@/lib/projects/types";
 import { currentDocSlots, delayBreakdown, lastWorkDate, lookahead, round1, stagePlannedPct, weekStart } from "./common";
-import type { FactoryBoard, FactoryHealth, FactoryProjectRow, FactoryTaskRow, ProcessKey, ProcessLoad, WeeklyOutput } from "./types";
+import type { FactoryBoard, FactoryHealth, FactoryProjectRow, FactoryTaskItem, FactoryTaskList, FactoryTaskRow, ProcessKey, ProcessLoad, WeeklyOutput } from "./types";
 
 export const PROCESS_LABELS: Record<ProcessKey, string> = {
   raw_material: "Raw material",
@@ -204,5 +204,68 @@ export function buildFactoryBoard(input: FactoryInput): FactoryBoard {
     requiredMtPerWeek: round1(active.reduce((a, r) => a + (r.requiredMtPerWeek ?? 0), 0)),
     lookahead: lookahead(inFactory, ["factory"], today, 14, (t) => taskBehind(t, today)),
     delays: delayBreakdown(input.projects, input.delays, input.updates, ["factory"], addDays(today, -90), today),
+  };
+}
+
+/* ---------- all factory tasks ---------- */
+
+/** "Due soon" on the task list: due within this many days. */
+export const DUE_SOON_DAYS = 7;
+
+/**
+ * Every factory-stage task of every active / on-hold project, sorted by its own due date (task planned end, else the
+ * factory stage's end; undated last). Completed tasks are included; the screen hides them unless asked.
+ */
+export function buildFactoryTaskList(input: Omit<FactoryInput, "factoryWorkersToday">): FactoryTaskList {
+  const { today } = input;
+  const items: FactoryTaskItem[] = [];
+  for (const p of input.projects) {
+    if (p.status !== "active" && p.status !== "on_hold") continue;
+    const factory = p.stages.find((s) => s.key === "factory");
+    if (!factory || factory.notApplicable) continue;
+    const team = [...new Set([p.projectManagerId, ...p.team.filter((m) => (!m.from || m.from <= today) && (!m.to || m.to >= today)).map((m) => m.employeeId)].filter(Boolean))];
+    factory.tasks.forEach((t) => {
+      const pct = taskPct(t);
+      const due = t.plannedEnd || factory.plannedEnd || "";
+      const ups = input.updates.filter((u) => u.projectId === p.id && u.taskId === t.id).sort((a, b) => b.workDate.localeCompare(a.workDate) || b.recordedAt.localeCompare(a.recordedAt));
+      const dl = input.delays.filter((d) => d.projectId === p.id && d.taskId === t.id).sort((a, b) => b.recordedAt.localeCompare(a.recordedAt));
+      const missingTotal = t.measure === "quantity" && t.total === null;
+      items.push({
+        projectId: p.id,
+        code: p.code,
+        projectName: p.name,
+        clientName: input.clientNames[p.clientId] ?? "",
+        projectStatus: p.status as "active" | "on_hold",
+        projectManagerId: p.projectManagerId,
+        team,
+        task: t,
+        process: processOf(t),
+        pct,
+        status: taskStatus(t),
+        due,
+        daysToDue: due ? daysBetween(today, due) : null,
+        behind: taskBehind({ ...t, plannedStart: t.plannedStart || factory.plannedStart, plannedEnd: due }, today),
+        daysLate: due ? daysLate(due, pct ?? 0, today) : 0,
+        remaining: t.measure === "percent" ? 100 - t.completed : t.total === null ? null : Math.max(0, t.total - t.completed),
+        missingTotal,
+        lastUpdate: ups[0] ? { date: ups[0].workDate, by: ups[0].by } : null,
+        latestDelay: dl[0] ? { reason: dl[0].reason, at: dl[0].recordedAt } : null,
+        locked: p.status === "on_hold" ? "Project on hold – progress can't be posted" : null,
+      });
+    });
+  }
+  const order = (i: FactoryTaskItem) => i.due || "9999-99-99";
+  items.sort((a, b) => order(a).localeCompare(order(b)) || a.code.localeCompare(b.code));
+  const open = items.filter((i) => i.status !== "completed");
+  return {
+    today,
+    items,
+    summary: {
+      open: open.length,
+      behind: open.filter((i) => i.behind).length,
+      blocked: open.filter((i) => i.status === "blocked").length,
+      dueSoon: open.filter((i) => i.daysToDue !== null && i.daysToDue >= 0 && i.daysToDue <= DUE_SOON_DAYS).length,
+      missingTotal: open.filter((i) => i.missingTotal).length,
+    },
   };
 }

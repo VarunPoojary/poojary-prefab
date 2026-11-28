@@ -41,7 +41,7 @@ import { addDays, dayLabel, productivity } from "@/lib/attendance/rules";
 const issuesOf = (e: unknown) => (e && typeof e === "object" && "issues" in e ? (e as { issues: string[] }).issues : [e instanceof Error ? e.message : String(e)]);
 const fmtNum = (n: number | null) => (n === null ? "–" : Number.isInteger(n) ? n.toLocaleString("en-IN") : n.toLocaleString("en-IN", { maximumFractionDigits: 1 }));
 
-const STATUS_CHIP: Record<TaskStatus, [string, string]> = {
+export const STATUS_CHIP: Record<TaskStatus, [string, string]> = {
   not_started: ["Not started", "bg-slate-100 text-slate-600"],
   in_progress: ["In progress", "bg-sky-100 text-sky-800"],
   completed: ["Completed", "bg-emerald-100 text-emerald-800"],
@@ -50,8 +50,11 @@ const STATUS_CHIP: Record<TaskStatus, [string, string]> = {
 
 /* ---------- progress update ---------- */
 
-/** Short phone-friendly form to post progress on a task. Exported for My tasks. */
-export function UpdateDialog({ projectId, task, onClose, onDone }: { projectId: string; task: Task; onClose: () => void; onDone?: () => void }) {
+/**
+ * Short phone-friendly form to post progress on a task. Exported for My tasks and the Factory dashboard.
+ * prefillRemaining: start with everything that is left (Mark complete).
+ */
+export function UpdateDialog({ projectId, task, onClose, onDone, prefillRemaining = false }: { projectId: string; task: Task; onClose: () => void; onDone?: () => void; prefillRemaining?: boolean }) {
   const toast = useToast();
   const { user } = useAuth();
   const delayReasons = useList("delayReasons");
@@ -59,7 +62,9 @@ export function UpdateDialog({ projectId, task, onClose, onDone }: { projectId: 
   // Generated once per form so a retried save (e.g. on a weak connection) is not applied twice.
   const [updateId] = useState(() => newId("upd"));
   const [workDate, setWorkDate] = useState(today);
-  const [value, setValue] = useState<number | null>(null);
+  const [value, setValue] = useState<number | null>(() =>
+    prefillRemaining ? (task.measure === "percent" ? 100 : task.total === null ? null : Math.max(0, task.total - task.completed) || null) : null,
+  );
   const [remarks, setRemarks] = useState("");
   const [delayReason, setDelayReason] = useState("");
   const [photos, setPhotos] = useState<PhotoRef[]>([]);
