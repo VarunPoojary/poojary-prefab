@@ -129,6 +129,18 @@ export const DEFAULT_LISTS = {
     { value: "handover", label: "Handover certificate" },
     { value: "other", label: "Other" },
   ] as ListItem[],
+  inventoryCategories: items(
+    ["tools", "Tools & machines"],
+    ["safety", "Safety gear"],
+    ["panels", "Panels"],
+    ["boards", "Boards"],
+    ["steel", "Steel"],
+    ["electrical", "Electrical"],
+    ["fasteners", "Fasteners"],
+    ["consumables", "Consumables"],
+  ),
+  inventoryUnits: items(["nos", "Nos"], ["sheets", "Sheets"], ["mt", "MT"], ["kg", "kg"], ["rmt", "Rmt"], ["sqft", "sq ft"], ["box", "Box"], ["set", "Set"], ["ltr", "Ltr"]),
+  inventoryReasons: items(["damaged", "Damaged"], ["lost", "Lost"], ["scrapped", "Scrapped"], ["count_correction", "Count correction"], ["returned_vendor", "Returned to vendor"]),
 };
 
 /** Document type values the app itself uses (linked quotation, enquiry attachments). Keep them in the list. */
@@ -152,6 +164,9 @@ export const LIST_LABELS: Record<ListKey, { title: string; hint: string }> = {
   noteTags: { title: "Note tags", hint: "Tags for timeline notes; used to count issues per project." },
   units: { title: "Units", hint: "Units for quantity tasks." },
   trades: { title: "Trades", hint: "Trades of casual (daily-wage) workers in the attendance register." },
+  inventoryCategories: { title: "Inventory categories", hint: "Groups of tools and material on the Inventory page." },
+  inventoryUnits: { title: "Inventory units", hint: "Units for counting tools and material (Nos, Sheets, MT…)." },
+  inventoryReasons: { title: "Inventory reasons", hint: "Asked when tools are written off or store stock is adjusted." },
 };
 
 export type BudgetGroup = "design" | "factory" | "transport" | "site" | "labour";

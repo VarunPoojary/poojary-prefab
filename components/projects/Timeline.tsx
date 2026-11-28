@@ -178,7 +178,9 @@ function Entry({ e, project }: { e: ProjectEvent; project: Project }) {
         ? `/projects/${project.id}/expenses?open=${s.id}`
         : s && (s.kind === "payment" || s.kind === "variation" || (s.kind === "section" && s.id === "money"))
         ? "#money"
-        : s?.kind === "section"
+        : s?.kind === "section" && s.id === "inventory"
+          ? `/projects/${project.id}/inventory`
+          : s?.kind === "section"
           ? `#${s.id}`
           : null;
   const go = () => {

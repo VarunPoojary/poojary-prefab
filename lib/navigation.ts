@@ -94,6 +94,13 @@ export const NAV_ITEMS: NavItem[] = [
     status: "ready",
   },
   {
+    key: "inventory",
+    label: "Inventory",
+    href: "/inventory",
+    description: "Company tools and material stock",
+    status: "ready",
+  },
+  {
     key: "employees",
     label: "Employees",
     href: "/employees",

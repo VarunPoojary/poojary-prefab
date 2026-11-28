@@ -12,6 +12,7 @@ A web app for running Poojary Prefab Pvt. Ltd.: from the first client enquiry, t
 | Design | Design | Admin, roles given this page | Drawing team: every open project, its missing documents, and uploads of drawings and other documents (no money) |
 | Attendance | Attendance (+ project / employee tabs) | Admin, supervisors, site managers | Daily attendance at sites, factory and office; casual workers |
 | Expenses | Expenses (+ project tab) | Admin, Accountant, site managers | Request → accept → pay; budget vs actual |
+| Inventory | Inventory (+ project tab) | Admin, roles given this page (project tab: the team) | Company tools by place (factory, office, sites, repair) with return dates; material store: purchases, sales, issues to projects, returns; full timeline |
 | Payroll | Payroll (+ employee tab) | Admin, Accountant | Salary from attendance, advances, close month, settle all, salary slips |
 | Employees | Employees | Admin | Employee records, logins, salaries, documents |
 | Settings | Settings | Admin | Task templates, lists, attendance and payroll settings |
@@ -29,7 +30,7 @@ A web app for running Poojary Prefab Pvt. Ltd.: from the first client enquiry, t
 4. [Modules](#modules) – [Sign-in](#1-sign-in-navigation--my-account) · [Quotations](#2-quotation-maker) ·
    [CRM](#3-crm--clients--enquiries) · [Projects](#4-projects) · [Attendance](#5-attendance) ·
    [Expenses](#6-expenses) · [Payroll](#7-payroll) · [Employees](#8-employees) · [Settings](#9-settings) ·
-   [Notifications](#10-notifications-) · [Files](#11-files)
+   [Notifications](#10-notifications-) · [Files](#11-files) · [Inventory](#12-inventory)
 5. [Sanity test flows](#sanity-test-flows) – step-by-step test cases for every module
 6. [Architecture & data](#architecture--data)
 7. [Where to change things](#where-to-change-things)
@@ -120,7 +121,7 @@ What the demo data contains (dates are relative to today):
 
 **Custom roles.** Admins manage roles in **Settings → Roles and access**: add, rename or delete a role and tick the
 pages it can open (Enquiries, Clients, Quotation Maker, Projects, Factory dashboard, Site dashboard, Design, My tasks,
-Attendance, Payroll, Expenses). Give a
+Attendance, Payroll, Expenses, Inventory). Give a
 person a role on their employee page → **Application login → Role**.
 
 - **Admin** is built in: every page, and the only role that manages Employees, Settings and roles. It can't be edited
@@ -133,7 +134,10 @@ person a role on their employee page → **Application login → Role**.
   a role with **Design** sees every active and on-hold project on the Design page and uploads documents to them
   (any type except *Quotation*), also to projects whose team it is not on. It does not open those projects' other
   pages unless it also has Projects and is on the team. For a drawing team, create a role such as "Design" with the
-  Design page (plus Projects and My tasks if they also work on project tasks).
+  Design page (plus Projects and My tasks if they also work on project tasks);
+  a role with **Inventory** records every inventory entry (purchases, sales, issues, returns, adjustments, tool
+  additions, moves and write-offs) for every project; only Admin cancels an entry. For a store keeper, create a role
+  with the Inventory page.
 - Everything marked Admin-only below stays Admin-only for every custom role.
 - A role still given to a login can't be deleted; change those people's role first.
 
@@ -266,6 +270,9 @@ admins and roles with the Payroll page (needs `20261128000000_custom_roles.sql`)
   with a note, site photos); delay reason required once a task or stage is late; S-curve (planned vs actual); site
   labour for the last 7 days and productivity per task.
 - **Expenses tab** and **Attendance tab** – see below.
+- **Inventory tab** – company tools at this site (count, due-back date, overdue / project-closed warnings), material
+  for this project (received, returned, used) and this project's inventory timeline. The team can read it; roles with
+  the Inventory page also get *Send tools*, *Return to factory* and *Issue material*. See [Inventory](#12-inventory).
 - **My tasks** (`/my-tasks`): your open tasks, behind-schedule first, with *+ Update*.
 
 #### Factory dashboard (`/factory`) and Site dashboard (`/sites`)
@@ -441,6 +448,8 @@ related page.
 | 📊 | Work stage spend reached 80 % / 100 % of budget | Admins |
 | 💰 | Last month's salaries not fully paid (from the 3rd) | Admins, Accountant |
 | 📤 | Documents uploaded to a project (one per batch: type, revision, number of files, who) | Project manager and site engineers on the team, except the uploader |
+| 📦 | Low stock: an entry took a material below its minimum (once per drop) | Admins and roles with Inventory |
+| 🔧 | Tools past their return date, or still at a completed / cancelled project's site | Admins, roles with Inventory, and the project manager |
 | – | Enquiry needs follow-up (separate *Enquiry follow-ups* list in the bell) | Assignee (or creator) |
 
 ### 11. Files
@@ -451,6 +460,45 @@ file id. Photos are shrunk on the device (longest
 side 1600 px) and the time taken is read from the photo. Limit 10 MB per file, except project documents: 50 MB
 (`MAX_PROJECT_DOC_BYTES`; the Supabase bucket limit is set by `20261129000000_files_50mb.sql`). Quotation photos live inside the
 quotation because they are drawn into the PDF.
+
+### 12. Inventory
+
+`/inventory`, for Admin and roles with the **Inventory** page. Two kinds of item, two tabs:
+
+- **Permanent** – things the company owns that go out and must come back: drilling machines, welding machines,
+  chain pulley blocks, safety vests, harnesses. They are **counted per place**: Factory, Office, Under repair, or a
+  project's site.
+  - Header: *New item*, *Add units* (new units arrive at a place), *Move* (from → to; going to a site takes an
+    optional **expected back** date – without one the tools are never flagged overdue), and *Write off* (lost / damaged / scrapped, with a reason).
+  - Each item shows its total and a chip per place: "Factory 20 · PRJ-2026-001 10 · due 18 Dec". Chips turn red when
+    the return date has passed or the site's project is completed / cancelled.
+  - Tiles: tool types, units in all, units at sites, overdue. Filters: place, *Overdue only*, archived.
+- **Variable** – material that is bought, then sold or used: PUF panels, cement boards, steel, electrical fittings,
+  screws, primer. There is **one store** (the factory).
+  - **Purchase**: date, *Into store* or *Straight to a project* (it is then counted as used by that project and does not
+    enter the store), vendor, bill number, bill photo / PDF, purpose, several item lines; *New item* adds a material
+    on the spot.
+  - **Sell**: buyer (a CRM client or any name), invoice number, reason, item lines; each line shows what the store
+    has, and the sale is refused if there isn't enough.
+  - **Issue to project** (store → site, used there), **Return to store** (leftovers back from a site) and **Adjust
+    store stock** (+ / − with a reason such as *Damaged* or *Count correction*) are in the ⋮ menu.
+  - Each material shows its store quantity, minimum and a red **Low** badge below the minimum, with when it was last
+    bought and last issued or sold. Tiles: items in stock, below minimum, purchases and issues / sales this month.
+- **Search** (name, code, size / model, category) works on the open tab. Click an item for where its units are (or
+  its store quantity), its history, and the matching actions; *Edit* changes its name, size, category, unit and
+  minimum, or archives it.
+- **Timeline** beside the list: every entry of that tab, newest first (code `INV-YYYY-NNNN`), with where it went, the
+  vendor or buyer, bill / invoice number, purpose, who and when, and a link to the project. Filter by type and project.
+  Nothing is edited or deleted: **Admin** can *Cancel* an entry with a reason – it stays, struck through, and stops
+  counting. A cancel that would leave a balance below zero is refused.
+- **Rules:** quantities only (no prices). Balances are never typed in – they are always worked out from the entries.
+  No future dates; a backdated entry can't take stock that only arrived later. Issues, returns and moves to a site
+  need an active or on-hold project (tools can always come back from a closed site). Entries for a project also
+  appear on its timeline.
+- **Lists** in Settings → Lists: *Inventory categories*, *Inventory units* (Nos, Sheets, MT, kg, Rmt, sq ft, Box,
+  Set, Ltr) and *Inventory reasons* (write-offs and adjustments).
+- **Alerts:** 📦 when an entry takes a material below its minimum; 🔧 for tools past their return date or still at a
+  closed project's site (see [Notifications](#10-notifications-)).
 
 ---
 
@@ -645,6 +693,14 @@ in as, the steps and the expected result (✅). To switch user: avatar → **Log
 | K7 | Admin | Design → Nagpur chip *Anchor bolt plan* → drop 2 PDFs and 1 DWG → *Upload 3 files* | Revision R0 suggested; "3 documents added"; the chip turns into a tick; the project's E. Documents and Timeline show the 3 files |
 | K8 | Admin, then Priya | Settings → Roles → add role "Design" with only *Design* → give it to Sneha → as Sneha upload *Shop drawings* to Nagpur (not on its team) → sign in as Priya | Sneha's menu shows Design only; upload works; Priya's 🔔 has one *Documents uploaded · PRJ-…* notice that opens the documents |
 | K9 | Design role | Upload a file over 50 MB, or choose *Quotation* | The file is refused before upload; *Quotation* is not in the type list |
+| K10 | Admin | ☰ → *Inventory* → Permanent | Drilling machine shows Factory, Nagpur (due in a few weeks) and Sanaswadi (**overdue**); Chain pulley block shows the closed Agartala site; 🔔 has the overdue / closed-site notices |
+| K11 | Admin | Variable → *Purchase* → *Straight to a project* Nagpur, vendor, MS pipe 1.5 MT + PUF panel 24 Sheets → Save | Store quantities unchanged; timeline shows the purchase; Nagpur → Inventory tab lists both under *Material for this project*; Nagpur's timeline has "Material bought for this project…" |
+| K12 | Admin | *Purchase* into store 10 cement boards → *Issue to project* Sanaswadi 5 → *Sell* 2 to Thermax | Store goes 25 → 35 → 30 → 28; the three entries are on the timeline |
+| K13 | Admin | *Sell* 100 cement boards | The line shows "… available" in red; saving says *Not enough stock* |
+| K14 | Admin | *Sell* enough PUF panels to go below 40 | Red *Low* badge; 🔔 *Low stock: PUF panel* |
+| K15 | Admin | Permanent → *Move* 5 safety vests Factory → Nagpur with a return date → Nagpur → Inventory → *Return to factory* | Vests appear at Nagpur with the due date, then back at the factory; both moves on the timeline |
+| K16 | Admin | Timeline → *Cancel* the latest sale with a reason | Struck through with the reason; the store quantity goes back up. Cancelling a purchase whose stock was already used is refused |
+| K17 | Admin, then Priya | Settings → Roles → add "Store" with only *Inventory* → give it to Sneha → sign in as Priya (PM of Nagpur) | Sneha's menu shows Inventory only. Priya has no Inventory menu, but Nagpur → Inventory tab shows tools and material, read-only |
 
 ### L. Phone checks (narrow window ≈ 390 px or a real phone)
 
@@ -718,7 +774,8 @@ implementation kept for reference.
 `pppl.project-updates.v1`, `pppl.project-delays.v1`, `pppl.project-counters.v1`, `pppl.attendance.v1`,
 `pppl.site-days.v1`, `pppl.casual-workers.v1`, `pppl.attendance-holidays.v1`, `pppl.expenses.v1`,
 `pppl.expense-counter.v1`, `pppl.payroll-months.v1`, `pppl.payroll-payments.v1`, `pppl.payroll-batches.v1`,
-`pppl.payroll-log.v1`, `pppl.settings.v1`, `pppl.notifications.v1`; the sign-in session is in sessionStorage
+`pppl.payroll-log.v1`, `pppl.inventory-items.v1`, `pppl.inventory-txns.v1`, `pppl.inventory-counters.v1`,
+`pppl.settings.v1`, `pppl.notifications.v1`; the sign-in session is in sessionStorage
 (`pppl.session.v1`). Files are in IndexedDB. In Supabase mode the same keys are the `collection` values in
 `app_records`, and the Supabase session is in sessionStorage (`pppl.supabase-auth`).
 
@@ -763,6 +820,9 @@ Suggested tables: `quotations`, `clients`, `client_contacts`, `enquiries`, `enqu
 | Project stages, weights, budget work stages, default task templates and lists | `lib/projects/config.ts` |
 | Project document file types and size limit (`PROJECT_DOC_EXTENSIONS`, `MAX_PROJECT_DOC_BYTES`) | `lib/projects/config.ts` (+ the bucket limit in `supabase/migrations/`) |
 | Design screen (project cards, missing documents, order) | `components/design/DesignScreen.tsx`, `lib/dashboards/design.ts` |
+| Inventory rules (balances, checks, overdue, low stock), demo data | `lib/inventory/rules.ts`, `lib/inventory/local-repo.ts`, `lib/inventory/seed.ts` |
+| Inventory screens | `components/inventory/` (page, dialogs, project tab) |
+| Inventory categories, units and reasons (defaults) | `DEFAULT_LISTS` in `lib/projects/config.ts` (edit in Settings → Lists) |
 | Project / employee tabs | `lib/projects/tabs.ts`, `lib/employees/tabs.ts` |
 | Attendance statuses, edit window (7 days), reminder times, photo distance | `lib/attendance/config.ts` |
 | Expense statuses, payment modes, future-date limit, budget alert levels | `lib/expenses/config.ts` |

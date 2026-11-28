@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { attendanceRepo } from "@/lib/attendance";
+import { inventoryRepo } from "@/lib/inventory";
 import { payrollRepo } from "@/lib/payroll";
 import { projectRepo } from "@/lib/projects";
 import { notificationRepo } from "./index";
@@ -18,6 +19,8 @@ export function useAppNotifications(userId: string | null | undefined) {
       await attendanceRepo.reconcileReminders().catch(() => undefined);
       // Unpaid salaries for last month, from the 3rd (Admins and the Accountant).
       await payrollRepo.reconcileReminders().catch(() => undefined);
+      // Tools past their return date, or still at a completed / cancelled site.
+      await inventoryRepo.reconcileReminders().catch(() => undefined);
       return notificationRepo.list(userId!);
     },
     enabled: !!userId,

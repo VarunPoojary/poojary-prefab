@@ -32,6 +32,9 @@ export const COLLECTIONS: Record<string, CollectionKind> = {
   "pppl.payroll-payments.v1": { kind: "rows", idField: "id" },
   "pppl.payroll-batches.v1": { kind: "rows", idField: "id" },
   "pppl.payroll-log.v1": { kind: "rows", idField: "id" },
+  "pppl.inventory-items.v1": { kind: "rows", idField: "id" },
+  "pppl.inventory-txns.v1": { kind: "rows", idField: "id" },
+  "pppl.inventory-counters.v1": { kind: "value" },
   "pppl.settings.v1": { kind: "value" },
 };
 

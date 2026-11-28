@@ -27,6 +27,7 @@ export const ASSIGNABLE_PAGES = [
   { key: "attendance", label: "Attendance", hint: "Mark factory and office attendance (last 7 days)" },
   { key: "payroll", label: "Payroll", hint: "View payroll, give advances, record salary payments" },
   { key: "expenses", label: "Expenses", hint: "View all project expenses and record payments" },
+  { key: "inventory", label: "Inventory", hint: "Company tools and material stock: purchases, sales, issues, moves" },
 ] as const;
 
 export type PageKey = (typeof ASSIGNABLE_PAGES)[number]["key"];

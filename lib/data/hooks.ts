@@ -8,6 +8,7 @@ import { fileStore } from "@/lib/files";
 import { notificationStore } from "@/lib/notifications";
 import { attendanceRepo } from "@/lib/attendance";
 import { expenseRepo } from "@/lib/expenses";
+import { inventoryRepo } from "@/lib/inventory";
 import { payrollRepo } from "@/lib/payroll";
 import { projectRepo } from "@/lib/projects";
 import { settingsRepo } from "@/lib/settings";
@@ -128,6 +129,7 @@ export function useResetDemoData() {
       await attendanceRepo.resetDemoData?.();
       await expenseRepo.resetDemoData?.();
       await payrollRepo.resetDemoData?.();
+      await inventoryRepo.resetDemoData?.();
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["crm"] });
@@ -137,6 +139,7 @@ export function useResetDemoData() {
       void qc.invalidateQueries({ queryKey: ["attendance"] });
       void qc.invalidateQueries({ queryKey: ["expenses"] });
       void qc.invalidateQueries({ queryKey: ["payroll"] });
+      void qc.invalidateQueries({ queryKey: ["inventory"] });
       void qc.invalidateQueries({ queryKey: ["settings"] });
       void qc.invalidateQueries({ queryKey: ["notifications"] });
       return qc.invalidateQueries({ queryKey: quotationKeys.all });

@@ -5,6 +5,7 @@ import { ProjectDetails } from "./ProjectDetails";
 import { ProjectFrame } from "./ProjectFrame";
 import { ProjectProgress } from "./Progress";
 import { ProjectAttendance } from "@/components/attendance/ProjectAttendance";
+import { ProjectInventory } from "@/components/inventory/ProjectInventory";
 import { ProjectExpenses } from "@/components/expenses/ProjectExpenses";
 
 export { ProjectLockedTab } from "./ProjectFrame";
@@ -36,6 +37,10 @@ export function ProjectDetailsTab() {
 
 export function ProjectAttendanceTab() {
   return <ProjectFrame active="attendance">{(p) => <ProjectAttendance p={p} />}</ProjectFrame>;
+}
+
+export function ProjectInventoryTab() {
+  return <ProjectFrame active="inventory">{(p) => <ProjectInventory p={p} />}</ProjectFrame>;
 }
 
 export function ProjectExpensesTab() {

@@ -39,6 +39,8 @@ const SCREENS = {
   expenses: dynamic(() => import("./expenses/ExpensesPage").then((m) => m.ExpensesPage), { ssr: false, loading }),
   employeePayroll: dynamic(() => import("./payroll/EmployeePayroll").then((m) => m.EmployeePayrollTab), { ssr: false, loading }),
   payroll: dynamic(() => import("./payroll/PayrollPage").then((m) => m.PayrollPage), { ssr: false, loading }),
+  inventory: dynamic(() => import("./inventory/InventoryPage").then((m) => m.InventoryPage), { ssr: false, loading }),
+  projectInventory: dynamic(() => import("./projects/ProjectScreens").then((m) => m.ProjectInventoryTab), { ssr: false, loading }),
   settings: dynamic(() => import("./settings/SettingsScreen").then((m) => m.SettingsScreen), { ssr: false, loading }),
 };
 

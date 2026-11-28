@@ -10,6 +10,7 @@ import { LocalEmployeeRepository } from "@/lib/employees/local-repo";
 import { PeopleStore } from "@/lib/employees/store";
 import type { Employee, Login } from "@/lib/employees/types";
 import { LocalExpenseRepository } from "@/lib/expenses/local-repo";
+import { LocalInventoryRepository } from "@/lib/inventory/local-repo";
 import { NotificationStore } from "@/lib/notifications/store";
 import { LocalPayrollRepository } from "@/lib/payroll/local-repo";
 import { LocalProjectRepository, type Actor } from "@/lib/projects/local-repo";
@@ -43,6 +44,7 @@ export async function buildDemoData(now = Date.now()): Promise<StartingData> {
   const attendance = new LocalAttendanceRepository({ storage: st, people, settings, projects, notifications, getActor, latencyMs: 0, now: () => now });
   const expenses = new LocalExpenseRepository({ storage: st, people, settings, projects, attendance, notifications, getActor, latencyMs: 0, now: () => now });
   const payroll = new LocalPayrollRepository({ storage: st, people, settings, attendance, notifications, getActor, latencyMs: 0, now: () => now });
+  const inventory = new LocalInventoryRepository({ storage: st, people, settings, projects, notifications, getActor, latencyMs: 0, now: () => now });
   const employees = new LocalEmployeeRepository(people, getActor, 0, () => now);
   // Same order as "Reset demo data" in the browser: later modules build on the earlier ones.
   await quotes.resetDemoData();
@@ -52,6 +54,7 @@ export async function buildDemoData(now = Date.now()): Promise<StartingData> {
   await attendance.resetDemoData();
   await expenses.resetDemoData();
   await payroll.resetDemoData();
+  await inventory.resetDemoData();
   if (data.getItem("pppl.settings.v1") === null) settings.write(defaultSettings());
 
   const logins: StartingData["logins"] = [];

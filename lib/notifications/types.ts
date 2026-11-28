@@ -10,7 +10,9 @@ export type NotificationKind =
   | "expense_decided"
   | "budget_alert"
   | "payroll_due"
-  | "document_uploaded";
+  | "document_uploaded"
+  | "low_stock"
+  | "tool_overdue";
 
 /** A stored notification for one user. CRM follow-ups are computed separately and merged in the bell. */
 export interface AppNotification {
