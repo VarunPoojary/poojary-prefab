@@ -236,6 +236,22 @@ export class LocalProjectRepository implements ProjectRepository {
     };
   }
 
+  /**
+   * Every project for the Overview: Admin gets money, a role with the Company overview page gets money: null.
+   * Completed / cancelled projects are included (the Overview shows the financial year's closed work too).
+   */
+  async overviewData(): Promise<DashboardData> {
+    const a = await this.actor();
+    if (!roleHasPage(a.role, "overview")) throw new ProjectForbiddenError("Your role doesn't include the Company overview.");
+    const projects = this.projects().map((p) => this.view(p, a));
+    return {
+      projects,
+      updates: clone(this.updates()),
+      delays: clone(this.delays()),
+      clientNames: Object.fromEntries(this.o.sources.clients().map((c) => [c.id, c.name])),
+    };
+  }
+
   async setFactoryPin(id: string, reason: string | null): Promise<Project> {
     const a = await this.actor();
     if (!roleHasPage(a.role, "factory-dashboard")) throw new ProjectForbiddenError("Only people with the Factory dashboard can pin projects.");

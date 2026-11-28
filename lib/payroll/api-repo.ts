@@ -71,6 +71,9 @@ export class ApiPayrollRepository implements PayrollRepository {
   payments(id: string) {
     return this.request<PayrollPayment[]>(`/payroll/employees/${id}/payments`);
   }
+  paidBetween(from: string, to: string) {
+    return this.request<Pick<PayrollPayment, "date" | "amountPaise" | "type">[]>(`/payroll/paid?from=${from}&to=${to}`);
+  }
   companyMonth(month: string) {
     return this.request<CompanyMonth>(`/payroll/months/${month}`);
   }

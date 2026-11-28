@@ -35,6 +35,8 @@ export interface PayrollRepository {
   /** Every payment to the employee, newest first (deleted ones included, marked). */
   payments(id: string): Promise<PayrollPayment[]>;
   companyMonth(month: string): Promise<CompanyMonth>;
+  /** Money given to employees (salary, advances, other) dated from–to, not deleted. For the Overview's cash out. */
+  paidBetween(from: string, to: string): Promise<Pick<PayrollPayment, "date" | "amountPaise" | "type">[]>;
   closeMonth(id: string, month: string, input: { recoveryPaise: Paise | null; oneOffs: OneOff[] }): Promise<ClosedMonth>;
   /** Admin only; only the latest closed month, and only if no salary has been paid against it. */
   reopenMonth(id: string, month: string, reason: string): Promise<void>;

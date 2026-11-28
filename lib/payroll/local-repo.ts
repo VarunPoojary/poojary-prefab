@@ -367,6 +367,13 @@ export class LocalPayrollRepository implements PayrollRepository {
     return clone(this.allPayments().filter((p) => p.employeeId === id)).sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at));
   }
 
+  async paidBetween(from: string, to: string) {
+    await this.payrollUser();
+    return this.allPayments()
+      .filter((p) => !p.deleted && p.date >= from && p.date <= to)
+      .map((p) => ({ date: p.date, amountPaise: p.amountPaise, type: p.type }));
+  }
+
   async companyMonth(month: string): Promise<CompanyMonth> {
     await this.payrollUser();
     const c = this.ctx();

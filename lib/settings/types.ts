@@ -15,11 +15,22 @@ export interface PayrollSettings {
   startMonth: string;
 }
 
+/** Monthly targets on the Overview (Admin). Quarter / year targets = monthly × months. null = no target. */
+export interface TargetSettings {
+  /** Orders booked per month, basic value in rupees. */
+  ordersPerMonth: number | null;
+  /** Payments collected per month, in rupees. */
+  collectionsPerMonth: number | null;
+  /** Steel finished in the factory per month, MT. */
+  steelMtPerMonth: number | null;
+}
+
 export interface AppSettings {
   templates: Record<StageKey, TemplateTask[]>;
   lists: Record<ListKey, ListItem[]>;
   attendance: AttendanceSettings;
   payroll: PayrollSettings;
+  targets: TargetSettings;
   /** Login roles and the pages each may open (Admin first, always complete). See lib/auth/roles. */
   roles: RoleDef[];
   updatedAt: string;
@@ -36,6 +47,8 @@ export interface SettingsRepository {
   saveAttendance(s: AttendanceSettings): Promise<AppSettings>;
   /** Admin only. */
   savePayroll(s: PayrollSettings): Promise<AppSettings>;
+  /** Admin only. */
+  saveTargets(t: TargetSettings): Promise<AppSettings>;
   /** Admin only. Admin can't change; a role still assigned to a login can't be deleted. */
   saveRoles(roles: RoleDef[]): Promise<AppSettings>;
   resetDemoData?(): Promise<void>;

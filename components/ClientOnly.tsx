@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 const loading = () => <div className="p-6 text-sm text-slate-500">Loading…</div>;
 
 const SCREENS = {
+  overview: dynamic(() => import("./overview/OverviewPage").then((m) => m.OverviewPage), { ssr: false, loading }),
   dashboard: dynamic(() => import("./dashboard/Dashboard").then((m) => m.Dashboard), { ssr: false, loading }),
   new: dynamic(() => import("./wizard/screens").then((m) => m.NewQuotationScreen), { ssr: false, loading }),
   edit: dynamic(() => import("./wizard/screens").then((m) => m.EditQuotationScreen), { ssr: false, loading }),

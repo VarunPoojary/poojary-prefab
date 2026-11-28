@@ -188,6 +188,9 @@ export class ApiProjectRepository implements ProjectRepository {
   dashboardData(page: DashboardPage) {
     return this.request<DashboardData>(`/dashboards/${page}`);
   }
+  overviewData() {
+    return this.request<DashboardData>(`/overview/projects`);
+  }
   setFactoryPin(id: string, reason: string | null) {
     return this.send<Project>("PUT", `/projects/${id}/factory-pin`, { reason });
   }

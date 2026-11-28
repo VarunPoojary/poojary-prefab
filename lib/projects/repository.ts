@@ -95,6 +95,8 @@ export interface ProjectRepository {
   listDelays(id: string): Promise<Delay[]>;
   /** Active and on-hold projects with their updates and delays, no money. Needs the dashboard page in the role. */
   dashboardData(page: DashboardPage): Promise<DashboardData>;
+  /** Every project (with money for Admin only) plus updates and delays, for the Overview. */
+  overviewData(): Promise<DashboardData>;
   /** Pins a project to the top of the Factory dashboard (reason required) or unpins it (null). */
   setFactoryPin(id: string, reason: string | null): Promise<Project>;
 

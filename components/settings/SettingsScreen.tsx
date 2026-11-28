@@ -1,16 +1,17 @@
 "use client";
 
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { ErrorList, PageContainer, PageHeader } from "@/components/crm/ui";
 import { useToast } from "@/components/Providers";
-import { Button, Card } from "@/components/ui/fields";
+import { Button, Card, NumberField } from "@/components/ui/fields";
 import { Icon, STAGE_ICONS } from "@/components/ui/icons";
 import { CLIENT_DOC_TYPE, LIST_LABELS, QUOTATION_DOC_TYPE, STAGES, type ListKey } from "@/lib/projects/config";
 import type { ListItem, Measure, StageKey, TemplateTask } from "@/lib/projects/types";
 import { useUsers } from "@/lib/crm/hooks";
-import { useSaveAttendanceSettings, useSaveList, useSavePayrollSettings, useSaveTemplates, useSettings } from "@/lib/settings/hooks";
-import type { AttendanceSettings, PayrollSettings } from "@/lib/settings/types";
+import { useSaveAttendanceSettings, useSaveList, useSavePayrollSettings, useSaveTargets, useSaveTemplates, useSettings } from "@/lib/settings/hooks";
+import type { AttendanceSettings, PayrollSettings, TargetSettings } from "@/lib/settings/types";
 import { RolesEditor } from "./RolesEditor";
 
 const issuesOf = (e: unknown) => (e && typeof e === "object" && "issues" in e ? (e as { issues: string[] }).issues : [e instanceof Error ? e.message : String(e)]);
@@ -267,10 +268,35 @@ function PayrollSettingsEditor({ initial }: { initial: PayrollSettings }) {
   );
 }
 
+/** Monthly targets shown on the Overview (quarter / year = monthly × months). */
+function TargetsEditor({ initial }: { initial: TargetSettings }) {
+  const toast = useToast();
+  const save = useSaveTargets();
+  const [t, setT] = useState(initial);
+  const [issues, setIssues] = useState<string[]>([]);
+  return (
+    <Card title="Monthly targets" description="Shown on the Overview as progress bars. For a quarter or a financial year the target is the monthly figure × the months. Leave empty for no target." className="max-w-xl">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <NumberField label="Orders booked (₹, before GST)" value={t.ordersPerMonth} onChange={(v) => setT({ ...t, ordersPerMonth: v })} />
+        <NumberField label="Collections (₹)" value={t.collectionsPerMonth} onChange={(v) => setT({ ...t, collectionsPerMonth: v })} />
+        <NumberField label="Steel finished (MT)" value={t.steelMtPerMonth} onChange={(v) => setT({ ...t, steelMtPerMonth: v })} />
+      </div>
+      <div className="mt-4">
+        <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate(t, { onSuccess: () => (setIssues([]), toast("Targets saved")), onError: (e) => setIssues(issuesOf(e)) })}>
+          Save targets
+        </Button>
+      </div>
+      <ErrorList issues={issues} />
+    </Card>
+  );
+}
+
 /** Admin settings: project task templates and the dropdown lists used across projects. */
 export function SettingsScreen() {
   const { data, isPending } = useSettings();
-  const [tab, setTab] = useState<"roles" | "templates" | "lists" | "attendance" | "payroll">("roles");
+  type Tab = "roles" | "templates" | "lists" | "attendance" | "payroll" | "targets";
+  const params = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => (["templates", "lists", "attendance", "payroll", "targets"].includes(params.get("tab") ?? "") ? (params.get("tab") as Tab) : "roles"));
   return (
     <PageContainer wide>
       <PageHeader title="Settings" subtitle="Roles, task templates, lists, attendance and payroll. Template and list changes apply to new data only." />
@@ -282,6 +308,7 @@ export function SettingsScreen() {
             ["lists", "Lists"],
             ["attendance", "Attendance"],
             ["payroll", "Payroll"],
+            ["targets", "Targets"],
           ] as const
         ).map(([k, l]) => (
           <button
@@ -300,6 +327,8 @@ export function SettingsScreen() {
         <p className="text-sm text-slate-500">Loading…</p>
       ) : tab === "roles" ? (
         <RolesEditor key={data.updatedAt} initial={data.roles} />
+      ) : tab === "targets" ? (
+        <TargetsEditor key={data.updatedAt} initial={data.targets} />
       ) : tab === "payroll" ? (
         <PayrollSettingsEditor key={data.updatedAt} initial={data.payroll} />
       ) : tab === "attendance" ? (

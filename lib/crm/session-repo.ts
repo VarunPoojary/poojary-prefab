@@ -386,6 +386,11 @@ export class SessionStorageCrmRepository implements CrmRepository {
     return counts;
   }
 
+  async allEnquiries(): Promise<Enquiry[]> {
+    await this.delay();
+    return clone(this.enquiries());
+  }
+
   async getEnquiry(id: string): Promise<Enquiry> {
     await this.delay();
     return clone(this.findEnquiry(this.enquiries(), id));

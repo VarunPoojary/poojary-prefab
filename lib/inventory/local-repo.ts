@@ -155,7 +155,9 @@ export class LocalInventoryRepository implements InventoryRepository {
   }
 
   async data(): Promise<InventoryData> {
-    await this.editor();
+    // Read-only for the Company overview as well.
+    const a = await this.actor();
+    if (!roleHasPage(a.role, "inventory") && !roleHasPage(a.role, "overview")) throw new ProjectForbiddenError("Your role doesn't include Inventory.");
     return {
       items: clone(this.items()),
       txns: clone(this.txns()),

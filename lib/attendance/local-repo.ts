@@ -664,7 +664,7 @@ export class LocalAttendanceRepository implements AttendanceRepository {
 
   async dashboardAttendance(from: string, to: string): Promise<DashboardAttendance> {
     const a = await this.actor();
-    if (!roleHasPage(a.role, "factory-dashboard") && !roleHasPage(a.role, "site-dashboard"))
+    if (!roleHasPage(a.role, "factory-dashboard") && !roleHasPage(a.role, "site-dashboard") && !roleHasPage(a.role, "overview"))
       throw new ProjectForbiddenError("Your role doesn't include a dashboard.");
     const inRange = (d: string) => d >= from && d <= to;
     return {

@@ -5,7 +5,7 @@ import type { ListKey } from "@/lib/projects/config";
 import type { ListItem, StageKey, TemplateTask } from "@/lib/projects/types";
 import { roleDefs, type RoleDef } from "@/lib/auth/roles";
 import { settingsRepo } from "./index";
-import type { AttendanceSettings, PayrollSettings } from "./types";
+import type { AttendanceSettings, PayrollSettings, TargetSettings } from "./types";
 
 export const settingsKey = ["settings"] as const;
 
@@ -48,6 +48,14 @@ export function useSavePayrollSettings() {
       qc.setQueryData(settingsKey, s);
       void qc.invalidateQueries({ queryKey: ["payroll"] });
     },
+  });
+}
+
+export function useSaveTargets() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (t: TargetSettings) => settingsRepo.saveTargets(t),
+    onSuccess: (s) => qc.setQueryData(settingsKey, s),
   });
 }
 

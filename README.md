@@ -5,6 +5,7 @@ A web app for running Poojary Prefab Pvt. Ltd.: from the first client enquiry, t
 
 | Module | ☰ Menu | Who can use it | What it does |
 |---|---|---|---|
+| Overview | Overview | Admin (with money); roles given *Company overview* (no money) | The whole company on one page: what needs attention, money in / out and owed, project delivery, factory, sales, people, stores; monthly targets and a printable report |
 | Quotation Maker | Quotation Maker | Admin, Staff | Step-by-step quotation form with live preview and PDF on the letterhead |
 | CRM | Enquiries, Clients | Admin, Staff | Clients with contacts; enquiries from first call to Finalised / Declined |
 | Projects | Projects, My tasks | Admin, Staff (own team) | Auto-created from Finalised enquiries; details, money, progress, timeline |
@@ -30,7 +31,7 @@ A web app for running Poojary Prefab Pvt. Ltd.: from the first client enquiry, t
 4. [Modules](#modules) – [Sign-in](#1-sign-in-navigation--my-account) · [Quotations](#2-quotation-maker) ·
    [CRM](#3-crm--clients--enquiries) · [Projects](#4-projects) · [Attendance](#5-attendance) ·
    [Expenses](#6-expenses) · [Payroll](#7-payroll) · [Employees](#8-employees) · [Settings](#9-settings) ·
-   [Notifications](#10-notifications-) · [Files](#11-files) · [Inventory](#12-inventory)
+   [Notifications](#10-notifications-) · [Files](#11-files) · [Inventory](#12-inventory) · [Overview](#13-overview-owner-dashboard)
 5. [Sanity test flows](#sanity-test-flows) – step-by-step test cases for every module
 6. [Architecture & data](#architecture--data)
 7. [Where to change things](#where-to-change-things)
@@ -120,8 +121,8 @@ What the demo data contains (dates are relative to today):
 ## Roles & permissions
 
 **Custom roles.** Admins manage roles in **Settings → Roles and access**: add, rename or delete a role and tick the
-pages it can open (Enquiries, Clients, Quotation Maker, Projects, Factory dashboard, Site dashboard, Design, My tasks,
-Attendance, Payroll, Expenses, Inventory). Give a
+pages it can open (Company overview, Enquiries, Clients, Quotation Maker, Projects, Factory dashboard, Site dashboard,
+Design, My tasks, Attendance, Payroll, Expenses, Inventory). Give a
 person a role on their employee page → **Application login → Role**.
 
 - **Admin** is built in: every page, and the only role that manages Employees, Settings and roles. It can't be edited
@@ -141,7 +142,9 @@ person a role on their employee page → **Application login → Role**.
   a role with **Factory dashboard** may also update **factory-stage tasks** of every active project from the
   dashboard's *All factory tasks* tab (post progress, mark complete, block / unblock, assign to a team member, set the
   total), also on projects whose team it is not on. Other stages, names, weights and dates stay with the project's
-  team. For a factory manager, create a role such as "Factory head" with the Factory dashboard page.
+  team. For a factory manager, create a role such as "Factory head" with the Factory dashboard page;
+  a role with **Company overview** sees the Overview without any money (no ₹ figures, payroll or expenses) and lands
+  on it after sign-in – for a general manager.
 - Everything marked Admin-only below stays Admin-only for every custom role.
 - A role still given to a login can't be deleted; change those people's role first.
 
@@ -185,7 +188,8 @@ admins and roles with the Payroll page (needs `20261128000000_custom_roles.sql`)
 - The session lasts 8 hours or until the tab is closed (each tab signs in separately). It is re-checked on every page
   change, on focus and every 30 s – a disabled login or reset password signs the user out at once; a role change
   applies straight away.
-- After sign-in: Admin / Staff land on **Quotations**; the Accountant lands on **Payroll**.
+- After sign-in: Admin (and roles with *Company overview*) land on the **Overview**; Staff land on **Quotations**; the
+  Accountant lands on **Payroll**.
 - **☰** (top-left) opens the module menu (only the modules the user may open). The top bar shows the current module,
   the 🔔 bell and the avatar menu (**My account**, **Log out**). Opening a page you can't use shows *No access*.
 - **My account** (`/account`): your details, previous sign-in, change password.
@@ -452,6 +456,8 @@ Admin only (`/settings`). Changes apply to new data; list entries are archived r
   are built in and can be renamed, not archived), delay reasons, project roles, external party types, note tags,
   units, trades (casual workers).
 - **Attendance** – default reminder time; factory and office supervisors.
+- **Targets** (`/settings?tab=targets`) – monthly targets for orders booked (₹ before GST), collections (₹) and steel
+  finished (MT), shown on the Overview; quarter / year targets are the monthly figure × months. Empty = no target.
 - **Payroll** – first payroll month (empty = month of the first attendance record).
 
 ### 10. Notifications 🔔
@@ -524,6 +530,47 @@ quotation because they are drawn into the PDF.
   Set, Ltr) and *Inventory reasons* (write-offs and adjustments).
 - **Alerts:** 📦 when an entry takes a material below its minimum; 🔧 for tools past their return date or still at a
   closed project's site (see [Notifications](#10-notifications-)).
+
+### 13. Overview (owner dashboard)
+
+`/overview` – the first page for Admin. It answers, on one page: am I getting paid, am I making money, will we
+deliver on time, is new work coming in, are people and material in place, and what needs my decision today. Every
+block links into the module where you act. Calculations are pure and unit-tested in `lib/overview/`.
+
+- **Period** (top right): *This month* (default), *Last month*, *This quarter*, *This financial year* (April–March),
+  *Last financial year*. Flow figures (booked, collected, spent, steel, won / lost, joiners) use the period and show
+  ▲ / ▼ against the previous period of the same length; position figures (owed, order book, people today) are as of
+  today. *Targets* opens Settings → Targets; *Print report* prints the page as an A4 monthly report (company name and
+  period on top, sections on their own pages, buttons hidden).
+- **Needs your attention** – only what is non-zero, worst first, each linking to where to act: payment milestones
+  overdue (amount, worst project and days), last month's salaries not fully paid (from the 3rd), expense approvals
+  waiting (amount, oldest), projects behind (worst one, days past finish or forecast slip), blocked tasks, late stages
+  without a delay reason, sites not updated today, enquiry follow-ups due, material below minimum, tools overdue at
+  sites, projects missing required documents. "All clear" when nothing.
+- **Headline numbers** – *Orders booked* (basic value of projects whose PO date falls in the period; target bar),
+  *Collected* (client payments dated in the period), *Owed to us* (outstanding on all projects, overdue part in red),
+  *Order book* (work still to do: revised basic × (100 − % complete)), *Spent on projects* (accepted + paid expenses),
+  *Salaries this month* (net payroll estimate; last month's unpaid balance in red), *Steel finished* (MT through the
+  factory, as on the Factory dashboard; target bar), *People at work today* (staff + casual, not logged).
+- **Money** (Admin) – *Cash in and out*: 12 months of client payments against paid expenses + salaries / advances,
+  with the net line (hover a month). *What clients owe*: unpaid milestone amounts by age (not due, 1–30, 31–60, 61–90,
+  90+ days) and the five projects owing most. *Projects: money and margin*: value, received, **done / billed** ("bill
+  now" when work is more than 15 points ahead of money received), overdue, spent / budget, **margin so far** (value
+  before GST − accepted / paid expenses) against the planned margin; sortable; completed projects of the year on a
+  toggle.
+- **Projects and delivery** – projects per current stage and on hold; open projects most late first (done vs planned %
+  for today, planned → forecast finish, last delay reason); the next 14 days (payments due, dispatches, handovers);
+  why we are late (90 days, by days lost).
+- **Factory and sites** – steel finished per week vs the rate needed, pending work per process, and the site counts
+  (behind, not updated, people on site, late with no reason).
+- **Sales pipeline** – open enquiries by stage with the latest quoted value; won / lost in the period, win rate, days
+  from enquiry to order, why we lost; where enquiries come from (and what they won); follow-ups due.
+- **People** – attendance today (present, absent, not logged, holiday, casual; per place), % of staff present over
+  30 days, headcount by department, joiners / leavers; payroll this month, last month paid / due, advances to recover.
+- **Stores** – material below minimum and tools to bring back.
+- **Company overview (no money)** – give a role the *Company overview* page (e.g. a general manager): the same page
+  without any ₹ figure, payroll or expenses; orders show as counts. Links to pages the role can't open are shown as
+  plain text.
 
 ---
 
@@ -731,6 +778,11 @@ in as, the steps and the expected result (✅). To switch user: avatar → **Log
 | K20 | Admin | *Daily entry* → Cutting 3, Shot blasting 1.5, reason only for Cutting → Save | "1 update saved, 1 refused"; Shot blasting stays open asking for a reason; choose it and save → both totals go up |
 | K21 | Admin | Welding ⋮ → *Mark blocked* with a reason → *Unblock*; Talegaon task → *Set total* 210 | Row turns *Blocked* with the reason, then back; the total is set and *Missing total* drops by one; both on the project timeline |
 | K22 | Admin, then Priya | Settings → Roles → add "Factory head" with only *Factory dashboard* → give it to Priya → as Priya update a Sanaswadi factory task (not on its team) | Works; Priya can't open Sanaswadi's project page; trying a non-factory task is refused |
+| K23 | Admin | Sign in | Lands on the **Overview**; *Needs your attention* lists the overdue milestones, salary balance, expense approvals, projects behind, low cement boards and overdue tools |
+| K24 | Admin | Compare the headline numbers with Projects (money), Expenses and Payroll for the same month | Collected, owed, spent and salaries match; switching the period to *This financial year* changes the flow figures and the ▲ / ▼ comparison |
+| K25 | Admin | Settings → Targets: orders ₹80,00,000, steel 100 MT → back to Overview | Target bars on *Orders booked* and *Steel finished*; for the financial year the targets are × 12 |
+| K26 | Admin | Overview → *Print report* | A4 preview with the company name and month on top, no buttons or menu, sections on their own pages |
+| K27 | Admin, then Priya | Settings → Roles → add "General manager" with only *Company overview* → give it to Priya → sign in as Priya | Lands on the Overview; no ₹ anywhere, no Money or Payroll blocks; attention items she can't open aren't links |
 
 ### L. Phone checks (narrow window ≈ 390 px or a real phone)
 
@@ -852,6 +904,9 @@ Suggested tables: `quotations`, `clients`, `client_contacts`, `enquiries`, `enqu
 | Design screen (project cards, missing documents, order) | `components/design/DesignScreen.tsx`, `lib/dashboards/design.ts` |
 | Inventory rules (balances, checks, overdue, low stock), demo data | `lib/inventory/rules.ts`, `lib/inventory/local-repo.ts`, `lib/inventory/seed.ts` |
 | Inventory screens | `components/inventory/` (page, dialogs, project tab) |
+| Overview figures, periods (financial year), attention rules, billing-lag threshold | `lib/overview/build.ts`, `lib/overview/periods.ts` |
+| Overview screen and its charts | `components/overview/` (page, sections, charts) |
+| Monthly targets | Settings → Targets (`settings.targets`) |
 | Factory dashboard task list (order, flags, due-soon days) and its screen | `buildFactoryTaskList` in `lib/dashboards/factory.ts`, `components/dashboards/FactoryTasks.tsx` |
 | What the Factory dashboard role may change on a project | `factoryOnly`, `setFactoryTask` in `lib/projects/local-repo.ts` |
 | Inventory categories, units and reasons (defaults) | `DEFAULT_LISTS` in `lib/projects/config.ts` (edit in Settings → Lists) |

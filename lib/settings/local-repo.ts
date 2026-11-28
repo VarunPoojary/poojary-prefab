@@ -4,7 +4,7 @@ import type { Role } from "@/lib/auth/types";
 import { ProjectForbiddenError, type ListItem, type StageKey, type TemplateTask } from "@/lib/projects/types";
 import { SettingsStore } from "./store";
 import { CLIENT_DOC_TYPE, DEFAULT_LISTS, QUOTATION_DOC_TYPE, type ListKey } from "@/lib/projects/config";
-import type { AppSettings, AttendanceSettings, PayrollSettings, SettingsRepository } from "./types";
+import type { AppSettings, AttendanceSettings, PayrollSettings, TargetSettings, SettingsRepository } from "./types";
 
 const slug = (s: string) =>
   s
@@ -104,6 +104,24 @@ export class LocalSettingsRepository implements SettingsRepository {
     if (p.startMonth && !/^\d{4}-(0[1-9]|1[0-2])$/.test(p.startMonth)) throw new ValidationError(["Choose the first payroll month."]);
     const s = this.store.read();
     const next = { ...s, payroll: { startMonth: p.startMonth }, updatedAt: new Date().toISOString() };
+    this.store.write(next);
+    return next;
+  }
+
+  async saveTargets(t: TargetSettings): Promise<AppSettings> {
+    await this.admin();
+    const clean = (v: number | null, label: string) => {
+      if (v === null || v === undefined) return null;
+      if (!Number.isFinite(v) || v < 0) throw new ValidationError([`${label} can't be negative.`]);
+      return v || null;
+    };
+    const s = this.store.read();
+    const targets = {
+      ordersPerMonth: clean(t.ordersPerMonth, "The orders target"),
+      collectionsPerMonth: clean(t.collectionsPerMonth, "The collections target"),
+      steelMtPerMonth: clean(t.steelMtPerMonth, "The steel target"),
+    };
+    const next = { ...s, targets, updatedAt: new Date().toISOString() };
     this.store.write(next);
     return next;
   }

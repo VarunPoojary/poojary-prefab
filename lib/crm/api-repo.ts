@@ -109,6 +109,9 @@ export class ApiCrmRepository implements CrmRepository {
     return this.request(`/clients/duplicates`, { method: "POST", body: this.body({ ...input, excludeId }) });
   }
 
+  allEnquiries(): Promise<Enquiry[]> {
+    return this.request<Enquiry[]>("/enquiries/all");
+  }
   listEnquiries(p: EnquiryListParams = {}): Promise<Paged<EnquirySummary>> {
     return this.request(`/enquiries?${this.qs(p)}`);
   }

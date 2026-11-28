@@ -16,6 +16,13 @@ export interface NavItem {
 /** Modules shown in the menu. Add new modules here. */
 export const NAV_ITEMS: NavItem[] = [
   {
+    key: "overview",
+    label: "Overview",
+    href: "/overview",
+    description: "The whole company on one page",
+    status: "ready",
+  },
+  {
     key: "enquiries",
     label: "Enquiries",
     href: "/enquiries",
@@ -150,6 +157,8 @@ export const DEFAULT_ROUTE = "/quotations";
 
 /** Where a user lands after signing in (and on the logo link): the first page of the menu they may open. */
 export function homeFor(user: Pick<User, "role"> | null, ctx: AccessContext = {}): string {
+  // Admin, and roles given the Company overview, start on the overview.
+  if (user && canAccess(user, NAV_ITEMS.find((i) => i.key === "overview")!, ctx)) return "/overview";
   if (!user || canAccess(user, NAV_ITEMS.find((i) => i.href === DEFAULT_ROUTE)!, ctx)) return DEFAULT_ROUTE;
   return visibleNavItems(user, ctx)[0]?.href ?? DEFAULT_ROUTE;
 }

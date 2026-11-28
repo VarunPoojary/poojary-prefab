@@ -45,6 +45,8 @@ export interface CrmRepository {
   listEnquiries(params?: EnquiryListParams): Promise<Paged<EnquirySummary>>;
   /** Count per status for the same filters, ignoring the status filter. */
   statusCounts(params?: EnquiryListParams): Promise<Record<EnquiryStatus, number>>;
+  /** Every enquiry in full (history, won / lost details), for the Overview's sales figures. */
+  allEnquiries(): Promise<Enquiry[]>;
   getEnquiry(id: string): Promise<Enquiry>;
   createEnquiry(input: EnquiryInput): Promise<Enquiry>;
   /** Rejected for closed enquiries (Finalised / Declined) except for the notes field. */
