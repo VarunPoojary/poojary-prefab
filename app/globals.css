@@ -297,16 +297,20 @@ header :where(a, button, summary, [tabindex]):focus-visible {
 
 /* Printing a list (e.g. Factory dashboard → All factory tasks → Print): only the .print-area is printed. */
 @media print {
-  body * {
-    visibility: hidden;
+  /* Nothing may clip the printed content to one screen: the whole document flows onto as many pages as needed. */
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
   }
-  .print-area,
-  .print-area * {
-    visibility: visible;
+  /*
+   * A page with a .print-area prints only that area, in normal page flow (so it continues over as many pages as it
+   * needs): everything that is neither the area, inside it, nor one of its parents is left out.
+   */
+  body:has(.print-area) *:not(.print-area):not(.print-area *):not(:has(.print-area)) {
+    display: none !important;
   }
   .print-area {
-    position: absolute;
-    inset: 0 auto auto 0;
     width: 100%;
   }
 }

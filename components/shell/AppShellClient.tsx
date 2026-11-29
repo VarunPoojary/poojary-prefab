@@ -95,8 +95,9 @@ export function AppShellClient({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="flex h-screen flex-col bg-slate-50">
-      <header className="z-30 flex h-14 shrink-0 items-center gap-2 bg-red-900 px-2 text-white sm:gap-3 sm:px-4">
+    // Print: the shell grows to the full page height (no inner scroll box), so every page of a report prints.
+    <div className="flex h-screen flex-col bg-slate-50 print:block print:h-auto print:bg-white">
+      <header className="z-30 flex h-14 shrink-0 print:hidden items-center gap-2 bg-red-900 px-2 text-white sm:gap-3 sm:px-4">
         <button
           type="button"
           aria-label="Open menu"
@@ -129,7 +130,7 @@ export function AppShellClient({ children }: { children: React.ReactNode }) {
 
       <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} pathname={pathname} onLogout={() => void signOut()} />
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto print:block print:overflow-visible">
         {!canAccessPath(user, pathname, { supervisor }) ? <NoAccess home={home} /> : children}
       </div>
     </div>
