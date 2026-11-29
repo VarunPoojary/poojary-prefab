@@ -15,17 +15,19 @@ import { formatBytes, formatDate } from "@/lib/format";
 import { FileText, Upload } from "lucide-react";
 import { Icon } from "@/components/ui/icons";
 
-async function readDocument(file: File, slot: DocumentSlot): Promise<NewDocument> {
+/** Compresses on the device, then checks the limit on the result (a large phone photo is fine once shrunk). */
+async function readDocument(file: File, slot: DocumentSlot, onProgress: (t: string) => void): Promise<NewDocument & { originalSize: number }> {
   if (!DOCUMENT_TYPES.includes(file.type)) throw new Error(`${file.name}: only PDF, JPG or PNG files are allowed.`);
-  if (file.size > MAX_DOCUMENT_BYTES) throw new Error(`${file.name} is ${formatBytes(file.size)}; the limit is ${formatBytes(MAX_DOCUMENT_BYTES)}.`);
-  const m = await uploadFile(file);
-  return { slot, name: m.name, type: m.type, size: m.size, url: "", fileId: m.id };
+  const m = await uploadFile(file, { maxBytes: MAX_DOCUMENT_BYTES, profile: "document", onProgress });
+  return { slot, name: m.name, type: m.type, size: m.size, url: "", fileId: m.id, originalSize: m.originalSize };
 }
 
 /** Document type picker + "Upload" button. */
 function Uploader({ onDocs, onError, disabled }: { onDocs: (d: NewDocument[]) => void; onError: (m: string) => void; disabled?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
   const [slot, setSlot] = useState<DocumentSlot>("id_proof");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [saved, setSaved] = useState("");
   return (
     <div className="flex flex-wrap items-end gap-2">
       <Select label="Document type" value={slot} onChange={setSlot} options={DOCUMENT_SLOTS} />
@@ -40,24 +42,33 @@ function Uploader({ onDocs, onError, disabled }: { onDocs: (d: NewDocument[]) =>
           const files = Array.from(e.target.files ?? []);
           e.target.value = "";
           const ok: NewDocument[] = [];
+          let from = 0;
+          let to = 0;
           for (const f of files) {
             try {
-              ok.push(await readDocument(f, slot));
+              setBusy("Compressing…");
+              const { originalSize, ...d } = await readDocument(f, slot, setBusy);
+              from += originalSize;
+              to += d.size;
+              ok.push(d);
             } catch (err) {
               onError(err instanceof Error ? err.message : String(err));
             }
           }
+          setBusy(null);
+          setSaved(from > to ? `Compressed ${formatBytes(from)} → ${formatBytes(to)}` : "");
           if (ok.length) onDocs(ok);
         }}
       />
-      <Button disabled={disabled} onClick={() => ref.current?.click()}>
-        <Icon icon={Upload} size={14} className="mr-1 inline-block align-[-2px]" />Upload
+      <Button disabled={disabled || !!busy} onClick={() => ref.current?.click()}>
+        <Icon icon={Upload} size={14} className="mr-1 inline-block align-[-2px]" />{busy ?? "Upload"}
       </Button>
+      {saved ? <span className="pb-2 text-xs text-slate-500" data-testid="doc-saved">{saved}</span> : null}
     </div>
   );
 }
 
-const DESCRIPTION = "ID proof, address proof, offer letter, certificates. PDF, JPG or PNG up to 10 MB each.";
+const DESCRIPTION = "ID proof, address proof, offer letter, certificates. PDF, JPG or PNG up to 10 MB each after compression.";
 
 /** Documents chosen on the "Add employee" form; saved together with the employee. */
 export function PendingDocuments({ docs, onChange }: { docs: NewDocument[]; onChange: (d: NewDocument[]) => void }) {

@@ -36,12 +36,10 @@ export function emptyEnquiryInput(client: Client, assignedTo = ""): EnquiryInput
   };
 }
 
-/** Stores the file (photos are shrunk first) and returns the reference to attach. */
-async function readFile(file: File): Promise<PendingFile> {
-  if (file.size > MAX_ATTACHMENT_BYTES)
-    throw new Error(`${file.name} is ${formatBytes(file.size)}; the limit is ${formatBytes(MAX_ATTACHMENT_BYTES)}.`);
-  const m = await uploadFile(file);
-  return { name: m.name, type: m.type, size: m.size, url: "", fileId: m.id };
+/** Compresses the file on the device (unless keepOriginal), checks the limit on the result, stores it. */
+async function readFile(file: File, keepOriginal: boolean, onProgress: (t: string) => void): Promise<PendingFile & { originalSize: number }> {
+  const m = await uploadFile(file, { maxBytes: MAX_ATTACHMENT_BYTES, profile: "document", keepOriginal, onProgress });
+  return { name: m.name, type: m.type, size: m.size, url: "", fileId: m.id, originalSize: m.originalSize };
 }
 
 /** "Add files" button that stores files (≤ 10 MB each) and reports them or the size error. */
@@ -57,6 +55,9 @@ export function AttachButton({
   label?: string;
 }) {
   const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [keep, setKeep] = useState(false);
+  const [saved, setSaved] = useState("");
   return (
     <>
       <input
@@ -70,19 +71,34 @@ export function AttachButton({
           const files = Array.from(e.target.files ?? []);
           e.target.value = "";
           const ok: PendingFile[] = [];
+          let from = 0;
+          let to = 0;
           for (const f of files) {
             try {
-              ok.push(await readFile(f));
+              setBusy("Compressing…");
+              const { originalSize, ...m } = await readFile(f, keep, setBusy);
+              from += originalSize;
+              to += m.size;
+              ok.push(m);
             } catch (err) {
               onError(err instanceof Error ? err.message : String(err));
             }
           }
+          setBusy(null);
+          setSaved(from > to ? `Compressed ${formatBytes(from)} → ${formatBytes(to)}` : "");
           if (ok.length) onFiles(ok);
         }}
       />
-      <Button size="sm" disabled={disabled} onClick={() => ref.current?.click()}>
-        {label}
-      </Button>
+      <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Button size="sm" disabled={disabled || !!busy} onClick={() => ref.current?.click()}>
+          {busy ?? label}
+        </Button>
+        <label className="inline-flex items-center gap-1.5 text-xs text-slate-600" title="Upload exactly as is – for drawings that must stay sharp">
+          <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} className="h-4 w-4 rounded border-slate-300" />
+          Keep original quality
+        </label>
+        {saved ? <span className="text-xs text-slate-500" data-testid="attach-saved">{saved}</span> : null}
+      </span>
     </>
   );
 }

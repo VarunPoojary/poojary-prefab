@@ -9,15 +9,47 @@ import { Modal } from "@/components/ui/overlays";
 import { attendanceRepo } from "@/lib/attendance";
 import { EDIT_WINDOW_DAYS, PHOTO_DISTANCE_WARN_M } from "@/lib/attendance/config";
 import { useAttendanceMutation, useCasualWorkers, useProjectDay } from "@/lib/attendance/hooks";
-import { addDays, countStatuses, dayLabel, distanceM, todayIso } from "@/lib/attendance/rules";
+import { addDays, countStatuses, dayLabel, distanceM, photoDateCheck, todayIso } from "@/lib/attendance/rules";
 import { AttendanceConflictError, type AttendanceStatus, type Conflict, type PersonKind, type Resolutions, type SiteDay } from "@/lib/attendance/types";
 import { useUsers } from "@/lib/crm/hooks";
 import type { PhotoRef } from "@/lib/files";
 import type { Project } from "@/lib/projects/types";
+import { formatDateTime } from "@/lib/format";
 import { useList } from "@/lib/settings/hooks";
 import { StatusButtons } from "./bits";
 import { Camera, CheckCheck, Copy, Plus, TreePalm, TriangleAlert, X } from "lucide-react";
 import { Icon } from "@/components/ui/icons";
+
+/** When each new photo was taken, and a warning when a photo isn't from the day being logged. Never blocks saving. */
+function PhotoDateNote({ photos, existing, date }: { photos: PhotoRef[]; existing: PhotoRef[]; date: string }) {
+  if (!photos.length) return null;
+  const check = photoDateCheck([...existing, ...photos], date);
+  return (
+    <div className="mt-2 space-y-1.5" data-testid="photo-date">
+      <ul className="flex flex-wrap gap-1.5 text-xs">
+        {photos.map((p) => {
+          const d = p.takenAt?.slice(0, 10);
+          return (
+            <li key={p.fileId} className={`rounded-full px-2 py-0.5 ${!d ? "bg-slate-100 text-slate-600" : d === date ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 font-medium text-amber-900"}`}>
+              {p.takenAt ? `Taken ${formatDateTime(p.takenAt)}` : "No date in photo"}
+            </li>
+          );
+        })}
+      </ul>
+      {check.status === "other_day" ? (
+        <p className="text-xs font-medium text-amber-800" data-testid="photo-other-day">
+          <Icon icon={TriangleAlert} size={14} className="mr-1 inline-block align-[-2px]" />
+          {check.otherDates.length === 1 ? `This photo was taken on ${dayLabel(check.otherDates[0])}` : `Photos were taken on ${check.otherDates.map(dayLabel).join(", ")}`}, but you are logging {dayLabel(date)}. You can still save; it will be noted.
+        </p>
+      ) : check.status === "no_date" ? (
+        <p className="text-xs text-slate-600" data-testid="photo-no-date">
+          <Icon icon={TriangleAlert} size={14} className="mr-1 inline-block align-[-2px] text-slate-500" />
+          {check.undated === 1 ? "This photo has" : `${check.undated} photos have`} no date in {check.undated === 1 ? "it" : "them"} (forwarded or edited photos lose it). Taking it with <i>Take group photo</i> usually keeps it. You can still save; it will be noted as not verified.
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 interface Row {
   personKind: PersonKind;
@@ -175,6 +207,7 @@ function LogForm({
   const emp = rows.filter((r) => r.personKind === "employee");
   const cas = rows.filter((r) => r.personKind === "casual");
   const needPhoto = !photos.length && !(existingDay && existingDay.photos.length);
+  const photoCheck = photoDateCheck([...(existingDay?.photos ?? []), ...photos], date);
   const distance = geo && project.lat !== null && project.lng !== null ? distanceM(geo, { lat: project.lat, lng: project.lng }) : null;
 
   const copyPrevious = async () => {
@@ -273,6 +306,13 @@ function LogForm({
             {counts.present} present · {counts.half} half day · {counts.absent} absent{counts.holiday ? ` · ${counts.holiday} holiday` : ""}
           </p>
           {photos.length ? <p className="text-slate-600"><Icon icon={Camera} size={14} className="mr-1 inline-block align-[-2px]" />{photos.length} group photo{photos.length === 1 ? "" : "s"}</p> : null}
+          {photos.length && photoCheck.status === "other_day" ? (
+            <p className="font-medium text-amber-800" data-testid="confirm-photo-warning">
+              <Icon icon={TriangleAlert} size={14} className="mr-1 inline-block align-[-2px]" />The photo is from {photoCheck.otherDates.map(dayLabel).join(", ")}, not {dayLabel(date)}. It will be noted on the day.
+            </p>
+          ) : photos.length && photoCheck.status === "no_date" ? (
+            <p className="text-slate-600" data-testid="confirm-photo-warning">The photo has no date in it; the day will be noted as “photo date not verified”.</p>
+          ) : null}
         </div>
       ) : (
         <div className="space-y-5">
@@ -380,6 +420,7 @@ function LogForm({
             </h4>
             {existingDay?.photos.length ? <PhotoThumbs photos={existingDay.photos} /> : null}
             <PhotoPicker photos={photos} onChange={setPhotos} capture label="Take group photo" onAdded={captureLocation} max={4} />
+            <PhotoDateNote photos={photos} existing={existingDay?.photos ?? []} date={date} />
             {distance !== null && distance > PHOTO_DISTANCE_WARN_M ? (
               <p className="mt-1 text-xs font-medium text-amber-800" data-testid="photo-distance">
                 <Icon icon={TriangleAlert} size={14} className="mr-1 inline-block align-[-2px]" />This photo was taken about {(distance / 1000).toFixed(1)} km from the site pin. You can still save; it will be noted.

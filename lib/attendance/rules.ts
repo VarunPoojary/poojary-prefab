@@ -1,6 +1,6 @@
 import { addDays, daysBetween } from "@/lib/projects/rules";
 import { EDIT_WINDOW_DAYS, SECOND_REMINDER_TIME, dayValue, statusMeta } from "./config";
-import type { AttendanceRecord, AttendanceStatus, Counts, MonthSummary, WorkLocation } from "./types";
+import type { AttendanceRecord, AttendanceStatus, Counts, MonthSummary, PhotoCheck, WorkLocation } from "./types";
 
 export { addDays, daysBetween };
 
@@ -56,6 +56,32 @@ export function describeCounts(n: number, noun: string, c: Counts) {
   const name = `${n} ${noun}${n === 1 ? "" : "s"}`;
   if (used.length === 1) return `${name} ${statusMeta(used[0]).label.toLowerCase()}`;
   return `${name} (${used.map((s) => `${c[s]} ${statusMeta(s).label.toLowerCase()}`).join(", ")})`;
+}
+
+/* ---------- photo date ---------- */
+
+/**
+ * Compares when each group photo was taken (EXIF, camera's local time) with the attendance date being logged.
+ * A photo from another day outranks one without a date.
+ */
+export function photoDateCheck(photos: { takenAt: string | null }[], date: string): PhotoCheck {
+  const other = new Set<string>();
+  let undated = 0;
+  for (const p of photos) {
+    const d = p.takenAt?.slice(0, 10) ?? "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) undated++;
+    else if (d !== date) other.add(d);
+  }
+  const otherDates = [...other].sort();
+  return { status: otherDates.length ? "other_day" : undated ? "no_date" : "ok", otherDates, undated };
+}
+
+/** Short words for a flagged photo check ("Photo from 26 Nov", "Photo date not verified"), or "" when fine. */
+export function photoCheckLabel(c: PhotoCheck | undefined | null): string {
+  if (!c || c.status === "ok") return "";
+  if (c.status === "no_date") return "Photo date not verified";
+  const d = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  return `Photo from ${c.otherDates.map(d).join(", ")}`;
 }
 
 /* ---------- permissions ---------- */

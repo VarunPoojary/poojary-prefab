@@ -30,4 +30,6 @@ export interface PhotoRef {
   uploadedAt: string;
   width?: number;
   height?: number;
+  /** Size of the file as picked, when it was made smaller on the device. */
+  originalSize?: number;
 }

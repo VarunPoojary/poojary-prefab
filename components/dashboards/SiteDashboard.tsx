@@ -67,7 +67,10 @@ function DailyCheck({ rows, today }: { rows: SiteProjectRow[]; today: string }) 
                 <TodayChecks day={d} />
                 <div className="flex items-center gap-2">
                   <DayDots days={r.days} />
-                  <span className="text-xs text-slate-500">{d.attendance && d.loggedBy ? `${userName(d.loggedBy)}, ${timeOf(d.loggedAt)}` : ""}</span>
+                  <span className="text-xs text-slate-500">
+                    {d.attendance && d.loggedBy ? `${userName(d.loggedBy)}, ${timeOf(d.loggedAt)}` : ""}
+                    {d.photoFlag ? <span className="mt-1 block w-fit rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-900" data-testid="site-photo-flag">{d.photoFlag}</span> : null}
+                  </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {!d.attendance && d.state !== "holiday" ? (

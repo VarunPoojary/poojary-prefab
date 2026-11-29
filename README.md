@@ -262,7 +262,8 @@ admins and roles with the Payroll page (needs `20261128000000_custom_roles.sql`)
   - E. **Documents** – grouped by type ("Anchor bolt plan · 2 files"), in the order of Settings → Lists → *Document
     types*, with a **Required** checklist (missing types in red; also shown on the Factory and Site dashboards).
     *Upload* (or *+ Add* on a group) takes several files at once – PDF, photos (JPG, PNG, WebP, HEIC) and CAD drawings
-    (DWG, DXF), 50 MB each – with drag-and-drop on desktop, a status per file (failed files can be tried again without
+    (DWG, DXF), 50 MB each after compression (see [Files](#11-files); tick *Keep original quality* to upload a
+    drawing exactly as is) – with drag-and-drop on desktop, a status per file (failed files can be tried again without
     sending the others twice), an optional revision (the next one is suggested: R2 → R3, A → B) and *Replaces*
     (suggested when the name matches): the older file stays, greyed, under "older versions". Admin, the project
     manager and site engineers on the team, and roles with the **Design** page can upload while the project is active
@@ -362,6 +363,13 @@ One record per person per day (status + location), shown in three places that al
   previous day*, *Mark all present*, **required group photo** (location checked – warning beyond 1 km from the site
   pin), *Mark site holiday*, confirmation summary. Each save adds a timeline entry. Admins switch site attendance on /
   off and set the project's reminder time.
+- **Photo date check:** the date the group photo was taken is read from the photo itself (EXIF, on the phone, before
+  it is compressed) and compared with the **day being logged** (not today – site managers may log up to 7 days back).
+  Each new photo shows "Taken 29 Nov, 9:14 am" or "No date in photo". A photo from another day gives an amber warning
+  ("taken on Wed 25 Nov, but you are logging Sat 28 Nov") and a photo without a date (forwarded on WhatsApp, edited,
+  screenshots) a softer note. **Saving is never blocked**: the day is flagged – *Photo from 25 Nov* / *Photo date not
+  verified* – on the project's Attendance rows and day details, on the Site dashboard's daily updates and in the
+  timeline entry. Days saved before this check have no flag.
 - **Employee → Attendance:** the month day by day with a summary (Present, Half, Absent, Holiday, Not logged,
   Days worked).
 - **Attendance page** (☰): **Employees** daily sheet (summary chips, filters, inline and bulk marking, *Mark day as
@@ -487,10 +495,35 @@ related page.
 
 Uploads (enquiry attachments, employee documents, project documents, progress / note / attendance photos, expense
 bills) are kept in the private Supabase Storage bucket `files` (browser-only mode: **IndexedDB**); records keep only a
-file id. Photos are shrunk on the device (longest
-side 1600 px) and the time taken is read from the photo. Limit 10 MB per file, except project documents: 50 MB
-(`MAX_PROJECT_DOC_BYTES`; the Supabase bucket limit is set by `20261129000000_files_50mb.sql`). Quotation photos live inside the
-quotation because they are drawn into the PDF.
+file id.
+
+**Compression on the device** (`lib/files/compress.ts`) – nothing is sent before it, nothing runs on a server:
+- **Photos** (JPG, PNG, WebP) are resized and saved as JPEG: *photo* profile (attendance, progress, note and factory
+  photos) 1600 px on the longest side, quality 0.8 – a 4 MB phone photo becomes a few hundred KB; *document* profile
+  (project documents, expense / inventory bills, employee documents, enquiry and note attachments) 3000 px, quality
+  0.85, so drawing text stays readable. If compression saves less than 20% the original is kept.
+- **iPhone photos (HEIC / HEIF)** are converted to JPEG so they open in every browser: Safari's own decoder, else a
+  decoder (`heic-to`, LGPL, about 1 MB) that is downloaded only when a HEIC file is picked. If that fails the original is
+  stored with a note that it may only open on an iPhone / Mac.
+- **PDFs** (over 300 KB):
+  - *Scanned PDFs* (every page an image with no text and hardly any lines) are redrawn with pdf.js at about 170 dpi as
+    one JPEG per page – typically 70–90% smaller – with "Compressing page 3 of 12…" (up to 60 pages).
+  - *All other PDFs* – reports and bills with photos, phone-scanner PDFs with a text layer – keep their text, lines
+    and layout exactly; only the large photos inside (JPEG, or 8-bit grey / RGB pictures) are resized to 2000 px and
+    stored again as JPEG 0.75 ("Compressing image 2 of 5…", `@cantoo/pdf-lib`, MIT, loaded only for PDFs). A report
+    with two photos went from 4.6 MB to 0.55 MB. CMYK images, masks, JPEG 2000 and black-and-white fax-style scans
+    are left as they are.
+  - PDFs without big photos (AutoCAD exports, typed bills, quotations) come out unchanged, and so do encrypted or broken
+    PDFs.
+- **Other files** (DWG, DXF, Excel, Word, CSV) are stored as they are.
+- **Keep original quality** (project documents, enquiry attachments) stores the file exactly as picked.
+- When a photo was taken is read from the original before compressing (JPEG, WebP, PNG, HEIC) and kept with the photo.
+- Each upload shows the saving ("11.6 MB → 3.6 MB"); photos keep their original size, shown in the large view.
+
+Limits are checked **after** compression – 10 MB per file, project documents 50 MB (`MAX_PROJECT_DOC_BYTES`; the
+Supabase bucket limit is set by `20261129000000_files_50mb.sql`) – so a large phone photo or scan is accepted once
+smaller. Files over 200 MB are refused before any work. Quotation photos live inside the quotation (*annexure*
+profile, 1400 px) because they are drawn into the PDF.
 
 ### 12. Inventory
 
@@ -681,6 +714,9 @@ in as, the steps and the expected result (✅). To switch user: avatar → **Log
 | F15 | Admin | Monthly register → **Export CSV** | `attendance-register-<yyyy-mm>.csv` downloads |
 | F16 | Staff (`staff@`, office supervisor) | Attendance page | Can mark only *Office*; days older than 7 are read-only; no Monthly register / not-logged strip |
 | F17 | Staff (`priya@`) | `/attendance` | *No access* (not a supervisor) |
+| F18 | Staff (`rahul@`) | Nagpur → *Log now* on yesterday → *Take group photo* with a photo taken 3 days ago (gallery) | "Taken …" chip in amber and the warning "taken on …, but you are logging …"; the confirm step repeats it; saving works; the row shows **Photo from …** and the day details explain it |
+| F19 | Staff (`rahul@`) | Log today with a photo forwarded on WhatsApp (no date in it) | "No date in photo" and the not-verified note; saves; row and Site dashboard show **Photo date not verified** |
+| F20 | Staff (`rahul@`) | Log today with *Take group photo* (camera) | "Taken <today>, <time>" in green; no warning, no flag |
 
 ### G. Expenses
 
@@ -764,7 +800,7 @@ in as, the steps and the expected result (✅). To switch user: avatar → **Log
 | K6 | Admin | ☰ → *Design* | Only active and on-hold projects; Nagpur shows *Missing: PO / LOI, Approved drawings, Anchor bolt plan* |
 | K7 | Admin | Design → Nagpur chip *Anchor bolt plan* → drop 2 PDFs and 1 DWG → *Upload 3 files* | Revision R0 suggested; "3 documents added"; the chip turns into a tick; the project's E. Documents and Timeline show the 3 files |
 | K8 | Admin, then Priya | Settings → Roles → add role "Design" with only *Design* → give it to Sneha → as Sneha upload *Shop drawings* to Nagpur (not on its team) → sign in as Priya | Sneha's menu shows Design only; upload works; Priya's 🔔 has one *Documents uploaded · PRJ-…* notice that opens the documents |
-| K9 | Design role | Upload a file over 50 MB, or choose *Quotation* | The file is refused before upload; *Quotation* is not in the type list |
+| K9 | Design role | Upload a DWG over 50 MB, or choose *Quotation* | The file is refused with the size message (photos and scanned PDFs are compressed first, so a large scan may fit); *Quotation* is not in the type list |
 | K10 | Admin | ☰ → *Inventory* → Permanent | Drilling machine shows Factory, Nagpur (due in a few weeks) and Sanaswadi (**overdue**); Chain pulley block shows the closed Agartala site; 🔔 has the overdue / closed-site notices |
 | K11 | Admin | Variable → *Purchase* → *Straight to a project* Nagpur, vendor, MS pipe 1.5 MT + PUF panel 24 Sheets → Save | Store quantities unchanged; timeline shows the purchase; Nagpur → Inventory tab lists both under *Material for this project*; Nagpur's timeline has "Material bought for this project…" |
 | K12 | Admin | *Purchase* into store 10 cement boards → *Issue to project* Sanaswadi 5 → *Sell* 2 to Thermax | Store goes 25 → 35 → 30 → 28; the three entries are on the timeline |
@@ -783,6 +819,11 @@ in as, the steps and the expected result (✅). To switch user: avatar → **Log
 | K25 | Admin | Settings → Targets: orders ₹80,00,000, steel 100 MT → back to Overview | Target bars on *Orders booked* and *Steel finished*; for the financial year the targets are × 12 |
 | K26 | Admin | Overview → *Print report* | A4 preview with the company name and month on top, no buttons or menu, sections on their own pages |
 | K27 | Admin, then Priya | Settings → Roles → add "General manager" with only *Company overview* → give it to Priya → sign in as Priya | Lands on the Overview; no ₹ anywhere, no Money or Payroll blocks; attention items she can't open aren't links |
+| K28 | Admin | Nagpur → E. Documents → *Upload* → a 12 MB phone photo and a 15 MB scanned PDF | Status shows "Compressing…" / "Compressing page 1 of 2…", then "12 MB → … " for each; both stored and open normally |
+| K29 | Admin | Upload a typed PDF (e.g. a downloaded quotation); then tick *Keep original quality* and upload a photo | Both stored with exactly their original size |
+| K29a | Admin | Upload a PDF report with photos (e.g. a site report exported from Word with phone photos) | "Compressing image 1 of n…", then a smaller size; the PDF opens with the same pages, its text can still be selected / searched and the photos look the same at normal zoom |
+| K30 | Admin | Employees → Vaishali → Documents → upload a 12 MB photo of an ID | Accepted ("Compressed 12 MB → …"); before, it was refused for being over 10 MB |
+| K31 | Admin (Chrome / Android) | Upload an iPhone `.HEIC` photo to progress photos | Converted to JPEG (thumbnail shows); the HEIC decoder is downloaded only at that moment |
 
 ### L. Phone checks (narrow window ≈ 390 px or a real phone)
 
@@ -912,6 +953,10 @@ Suggested tables: `quotations`, `clients`, `client_contacts`, `enquiries`, `enqu
 | Inventory categories, units and reasons (defaults) | `DEFAULT_LISTS` in `lib/projects/config.ts` (edit in Settings → Lists) |
 | Project / employee tabs | `lib/projects/tabs.ts`, `lib/employees/tabs.ts` |
 | Attendance statuses, edit window (7 days), reminder times, photo distance | `lib/attendance/config.ts` |
+| Attendance photo date check (rule and labels) | `photoDateCheck`, `photoCheckLabel` in `lib/attendance/rules.ts` |
+| Upload compression: photo / document / annexure sizes and quality, 20% rule, PDF minimum size, scanned-PDF dpi / quality / page limit, size and quality of photos inside PDFs, 200 MB cap | `lib/files/config.ts` |
+| Which images inside a PDF are re-compressed | `imagePlan` in `lib/files/pdf-image-rules.ts` (the work: `lib/files/pdf-images.ts`) |
+| How a page is judged "scanned"; reading the photo date (EXIF) | `lib/files/compress-rules.ts`, `lib/files/exif.ts` |
 | Expense statuses, payment modes, future-date limit, budget alert levels | `lib/expenses/config.ts` |
 | Payroll divisor (30), payment modes, due day | `lib/payroll/calc.ts`, `lib/payroll/config.ts` |
 | Supabase tables, row level security, Storage bucket | `supabase/migrations/` |

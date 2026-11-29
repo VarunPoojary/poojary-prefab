@@ -4,7 +4,7 @@ import { Camera, Download, Image as ImageIcon, X } from "lucide-react";
 import { Icon } from "@/components/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/Providers";
-import { fileBlob, openFile, uploadPhoto, type FileSource, type PhotoRef } from "@/lib/files";
+import { fileBlob, openFile, toPhotoRef, uploadFile, type FileSource, type PhotoRef } from "@/lib/files";
 import { formatBytes, formatDateTime } from "@/lib/format";
 
 /** Object URL for a stored file (revoked when the component unmounts). */
@@ -112,6 +112,7 @@ function Lightbox({ photo, onClose }: { photo: PhotoRef; onClose: () => void }) 
       )}
       <p className="mt-3 text-center text-sm text-white/80">
         {photo.name} · {formatBytes(photo.size)}
+        {photo.originalSize && photo.originalSize > photo.size ? ` (original ${formatBytes(photo.originalSize)})` : ""}
         {photo.takenAt ? ` · taken ${formatDateTime(photo.takenAt)}` : ""} · uploaded {formatDateTime(photo.uploadedAt)}
       </p>
       <button type="button" className="mt-3 rounded-lg bg-white/15 px-4 py-2 text-sm text-white" onClick={onClose}>
@@ -140,7 +141,8 @@ export function PhotoPicker({
 }) {
   const ref = useRef<HTMLInputElement>(null);
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ count: number; from: number; to: number } | null>(null);
   return (
     <div className="space-y-2">
       <PhotoThumbs photos={photos} onRemove={(id) => onChange(photos.filter((p) => p.fileId !== id))} />
@@ -156,16 +158,24 @@ export function PhotoPicker({
           const files = Array.from(e.target.files ?? []).slice(0, Math.max(0, max - photos.length));
           e.target.value = "";
           if (!files.length) return;
-          setBusy(true);
           const added: PhotoRef[] = [];
-          for (const f of files) {
+          let from = 0;
+          let to = 0;
+          for (const [i, f] of files.entries()) {
+            const of = files.length > 1 ? ` (${i + 1} of ${files.length})` : "";
+            setBusy(`Compressing…${of}`);
             try {
-              added.push(await uploadPhoto(f));
+              const m = await uploadFile(f, { profile: "photo", onProgress: (t) => setBusy(`${t}${of}`) });
+              if (m.note) toast(m.note, "error");
+              from += m.originalSize;
+              to += m.size;
+              added.push(toPhotoRef(m));
             } catch (err) {
               toast(err instanceof Error ? err.message : String(err), "error");
             }
           }
-          setBusy(false);
+          setBusy(null);
+          if (added.length) setSaved({ count: added.length, from, to });
           if (added.length) {
             onChange([...photos, ...added]);
             onAdded?.(added);
@@ -175,13 +185,18 @@ export function PhotoPicker({
       {photos.length < max ? (
         <button
           type="button"
-          disabled={busy}
+          disabled={!!busy}
           onClick={() => ref.current?.click()}
           className="inline-flex h-10 items-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 text-sm font-medium text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 disabled:opacity-60"
         >
           <Icon icon={Camera} className="text-slate-500" />
-          {busy ? "Saving photos…" : label}
+          {busy ?? label}
         </button>
+      ) : null}
+      {saved && !busy && saved.from > saved.to ? (
+        <p className="text-xs text-slate-500" data-testid="photos-saved">
+          {saved.count} photo{saved.count === 1 ? "" : "s"} compressed: {formatBytes(saved.from)} → {formatBytes(saved.to)}
+        </p>
       ) : null}
     </div>
   );

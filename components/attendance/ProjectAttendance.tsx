@@ -8,7 +8,7 @@ import { useToast } from "@/components/Providers";
 import { Button, Card, TextField, Toggle } from "@/components/ui/fields";
 import { EDIT_WINDOW_DAYS, PHOTO_DISTANCE_WARN_M } from "@/lib/attendance/config";
 import { useProjectAttendanceAccess, useProjectDay, useProjectDays } from "@/lib/attendance/hooks";
-import { addDays, dayLabel, todayIso, withinWindow } from "@/lib/attendance/rules";
+import { addDays, dayLabel, photoCheckLabel, todayIso, withinWindow } from "@/lib/attendance/rules";
 import type { DayPerson, ProjectDayRow } from "@/lib/attendance/types";
 import { formatDateTime } from "@/lib/format";
 import { projectRepo } from "@/lib/projects";
@@ -18,7 +18,7 @@ import type { Project } from "@/lib/projects/types";
 import { useSettings } from "@/lib/settings/hooks";
 import { AttendanceBadge, CountsText, fmtManDays } from "./bits";
 import { LogDialog } from "./LogDialog";
-import { Plus, TreePalm } from "lucide-react";
+import { Plus, TreePalm, TriangleAlert } from "lucide-react";
 import { Icon } from "@/components/ui/icons";
 
 function PeopleList({ title, people }: { title: string; people: DayPerson[] }) {
@@ -65,6 +65,14 @@ function DayDetail({ project, date, canEdit, onEdit }: { project: Project; date:
             {day.photos[0].takenAt ? `Taken ${formatDateTime(day.photos[0].takenAt)}` : `Uploaded ${formatDateTime(day.photos[0].uploadedAt)}`}
             {day.photoDistanceM !== null ? ` · ${day.photoDistanceM > PHOTO_DISTANCE_WARN_M ? "far: " : ""}${(day.photoDistanceM / 1000).toFixed(1)} km from the site pin` : ""}
           </p>
+          {photoCheckLabel(day.photoCheck) ? (
+            <p className={`mt-1 text-xs ${day.photoCheck?.status === "other_day" ? "font-medium text-amber-800" : "text-slate-600"}`} data-testid="day-photo-check">
+              <Icon icon={TriangleAlert} size={14} className="mr-1 inline-block align-[-2px]" />
+              {day.photoCheck?.status === "other_day"
+                ? `Group photo taken on ${day.photoCheck.otherDates.map(dayLabel).join(", ")}, not on ${dayLabel(date)}.`
+                : "Photo date not verified: the photo had no date in it (forwarded, edited or a screenshot)."}
+            </p>
+          ) : null}
         </div>
       ) : day && !day.holiday ? (
         <p className="text-xs text-slate-400">No group photo (imported record).</p>
@@ -123,6 +131,11 @@ function DayRow({ project, row, open, onToggle, canEdit, onLog }: { project: Pro
         <span className="text-xs text-slate-500">
           {userName(row.loggedBy)} · {row.loggedAt ? new Date(row.loggedAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : ""}
           {row.edited ? <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-600">edited</span> : null}
+          {photoCheckLabel(row.photoCheck) ? (
+            <span className={`ml-1 inline-block whitespace-nowrap rounded px-1.5 py-0.5 font-semibold ${row.photoCheck?.status === "other_day" ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-600"}`} data-testid="row-photo-check">
+              {photoCheckLabel(row.photoCheck)}
+            </span>
+          ) : null}
         </span>
       </button>
       {open ? <DayDetail project={project} date={row.date} canEdit={canEdit} onEdit={onLog} /> : null}

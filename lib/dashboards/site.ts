@@ -1,4 +1,5 @@
 /* Site dashboard: progress of every site, what is late and why, crews, and the daily attendance + progress check. */
+import { photoCheckLabel } from "@/lib/attendance/rules";
 import type { DashboardAttendance } from "@/lib/attendance/types";
 import {
   addDays,
@@ -47,7 +48,7 @@ export function dailyCheck(p: Project, date: string, input: SiteInput): DailyChe
   const day = input.attendance.siteDays.find((d) => d.projectId === p.id && d.date === date);
   const attendance = !!day && !day.holiday;
   const progress = input.updates.some((u) => u.projectId === p.id && u.workDate === date);
-  const base = { date, attendance, progress, loggedBy: day?.loggedBy ?? "", loggedAt: day?.loggedAt ?? "" };
+  const base = { date, attendance, progress, loggedBy: day?.loggedBy ?? "", loggedAt: day?.loggedAt ?? "", photoFlag: attendance ? photoCheckLabel(day?.photoCheck) : "" };
   let state: DayState;
   if (!att.enabled || !from || date < from) state = "off";
   else if (day?.holiday || input.attendance.holidays.includes(date)) state = "holiday";

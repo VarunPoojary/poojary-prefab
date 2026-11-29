@@ -124,6 +124,8 @@ export interface DailyCheckDay {
   state: DayState;
   loggedBy: string;
   loggedAt: string;
+  /** "Photo from 26 Nov" / "Photo date not verified" when the group photo's date didn't match; else "". */
+  photoFlag: string;
 }
 
 export interface SiteStageCell {

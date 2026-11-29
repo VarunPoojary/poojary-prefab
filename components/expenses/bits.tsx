@@ -10,7 +10,8 @@ import { Button, Label, Select, TextArea, TextField } from "@/components/ui/fiel
 import { Modal } from "@/components/ui/overlays";
 import { EXPENSE_PAYMENT_MODES, expenseStatusMeta } from "@/lib/expenses/config";
 import type { ExpensePayment, ExpenseStatus } from "@/lib/expenses/types";
-import { uploadPhoto, type PhotoRef } from "@/lib/files";
+import { savedLabel, toPhotoRef, uploadFile, type PhotoRef } from "@/lib/files";
+import { formatBytes } from "@/lib/format";
 import { formatPaise, paiseInput, parseRupees, type Paise } from "@/lib/paise";
 import { todayIso } from "@/lib/projects/rules";
 
@@ -85,7 +86,7 @@ export function MoneyField({
 export function BillPicker({ bill, onChange }: { bill: PhotoRef | null; onChange: (b: PhotoRef | null) => void }) {
   const ref = useRef<HTMLInputElement>(null);
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   return (
     <div>
       <Label>Bill / receipt (optional)</Label>
@@ -99,19 +100,22 @@ export function BillPicker({ bill, onChange }: { bill: PhotoRef | null; onChange
           const f = e.target.files?.[0];
           e.target.value = "";
           if (!f) return;
-          setBusy(true);
+          setBusy("Compressing…");
           try {
-            onChange(await uploadPhoto(f));
+            const m = await uploadFile(f, { profile: "document", onProgress: setBusy });
+            if (m.note) toast(m.note, "error");
+            onChange(toPhotoRef(m));
           } catch (err) {
             toast(err instanceof Error ? err.message : String(err), "error");
           }
-          setBusy(false);
+          setBusy(null);
         }}
       />
       {bill ? (
         <div className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm" data-testid="bill">
           <Icon icon={bill.type === "application/pdf" ? FileText : Receipt} className="text-slate-500" />
           <FileLink file={{ fileId: bill.fileId, name: bill.name }} className="flex-1" />
+          {savedLabel(bill, formatBytes) ? <span className="shrink-0 text-xs text-slate-500" title="Compressed on this device">{savedLabel(bill, formatBytes)}</span> : null}
           <button type="button" aria-label="Remove bill" className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-red-700" onClick={() => onChange(null)}>
             <Icon icon={X} size={14} />
           </button>
@@ -119,12 +123,12 @@ export function BillPicker({ bill, onChange }: { bill: PhotoRef | null; onChange
       ) : (
         <button
           type="button"
-          disabled={busy}
+          disabled={!!busy}
           onClick={() => ref.current?.click()}
           className="inline-flex h-10 items-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 text-sm font-medium text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 disabled:opacity-60"
         >
           <Icon icon={Camera} className="text-slate-500" />
-          {busy ? "Saving…" : "Add bill photo or PDF"}
+          {busy ?? "Add bill photo or PDF"}
         </button>
       )}
     </div>

@@ -12,7 +12,8 @@ import { Modal } from "@/components/ui/overlays";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { roleHasPage } from "@/lib/auth/roles";
 import { quotationRepo } from "@/lib/data";
-import { fileStore, uploadFile } from "@/lib/files";
+import { fileStore, savedLabel, uploadFile } from "@/lib/files";
+import { MAX_RAW_BYTES } from "@/lib/files/config";
 import { formatBytes, formatDate } from "@/lib/format";
 import { projectRepo } from "@/lib/projects";
 import { MAX_PROJECT_DOC_BYTES, PROJECT_DOC_ACCEPT, PROJECT_DOC_EXTENSIONS, QUOTATION_DOC_TYPE } from "@/lib/projects/config";
@@ -48,7 +49,15 @@ export function useUploadTypes(p: Project): ListItem[] {
 
 /* ---------- upload dialog ---------- */
 
-type Chosen = { key: string; file: File; status: "ready" | "uploading" | "stored" | "failed"; error?: string; meta?: { id: string; name: string; type: string; size: number } };
+type Chosen = {
+  key: string;
+  file: File;
+  status: "ready" | "uploading" | "stored" | "failed";
+  /** "Compressing page 2 of 9…", "Uploading…" */
+  progress?: string;
+  error?: string;
+  meta?: { id: string; name: string; type: string; size: number; originalSize: number };
+};
 
 const MAX_MB = MAX_PROJECT_DOC_BYTES / 1024 / 1024;
 /** Files stored at the same time. */
@@ -69,6 +78,7 @@ export function UploadDialog({ p, types, initialType, onClose, suggestFirst = fa
   const [issues, setIssues] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
+  const [keepOriginal, setKeepOriginal] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   const current = p.documents.filter((d) => d.slot === slot && !d.supersededBy && d.kind !== "quotation").sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
@@ -81,12 +91,13 @@ export function UploadDialog({ p, types, initialType, onClose, suggestFirst = fa
 
   const pick = (list: File[]) => {
     const bad = list.filter((f) => !isAllowed(f.name));
-    const big = list.filter((f) => isAllowed(f.name) && f.size > MAX_PROJECT_DOC_BYTES);
+    // The size limit is checked after compression (a large scan or photo may shrink below it).
+    const big = list.filter((f) => isAllowed(f.name) && f.size > MAX_RAW_BYTES);
     setIssues([
       ...(bad.length ? [`Not added (only PDF, photos and DWG/DXF): ${bad.map((f) => f.name).join(", ")}`] : []),
-      ...(big.length ? [`Larger than ${MAX_MB} MB: ${big.map((f) => `${f.name} (${formatBytes(f.size)})`).join(", ")}`] : []),
+      ...(big.length ? [`Too large to process (over ${MAX_RAW_BYTES / 1024 / 1024} MB): ${big.map((f) => `${f.name} (${formatBytes(f.size)})`).join(", ")}`] : []),
     ]);
-    const ok = list.filter((f) => isAllowed(f.name) && f.size <= MAX_PROJECT_DOC_BYTES);
+    const ok = list.filter((f) => isAllowed(f.name) && f.size <= MAX_RAW_BYTES);
     const next = [...chosen];
     for (const f of ok) if (!next.some((c) => c.file.name === f.name && c.file.size === f.size)) next.push({ key: `${f.name}:${f.size}:${f.lastModified}`, file: f, status: "ready" });
     setChosen(next);
@@ -106,10 +117,11 @@ export function UploadDialog({ p, types, initialType, onClose, suggestFirst = fa
     const queue = chosen.filter((c) => !c.meta);
     const worker = async () => {
       for (let c = queue.shift(); c; c = queue.shift()) {
-        patch(c.key, { status: "uploading", error: undefined });
+        const key = c.key;
+        patch(key, { status: "uploading", progress: keepOriginal ? "Uploading…" : "Compressing…", error: undefined });
         try {
-          const m = await uploadFile(c.file, { maxBytes: MAX_PROJECT_DOC_BYTES });
-          const meta = { id: m.id, name: m.name, type: m.type, size: m.size };
+          const m = await uploadFile(c.file, { maxBytes: MAX_PROJECT_DOC_BYTES, profile: "document", keepOriginal, onProgress: (progress) => patch(key, { progress }) });
+          const meta = { id: m.id, name: m.name, type: m.type, size: m.size, originalSize: m.originalSize };
           stored.set(c.key, meta);
           patch(c.key, { status: "stored", meta });
         } catch (e) {
@@ -194,8 +206,15 @@ export function UploadDialog({ p, types, initialType, onClose, suggestFirst = fa
             {chosen.length ? "Add more files" : "Choose files"}
           </Button>
           <p className="mt-2 hidden text-xs text-slate-500 sm:block">or drop them here</p>
-          <p className="mt-1 text-xs text-slate-500">PDF, photos (JPG, PNG, WebP, HEIC) or CAD drawings (DWG, DXF), up to {MAX_MB} MB each</p>
+          <p className="mt-1 text-xs text-slate-500">PDF, photos (JPG, PNG, WebP, HEIC) or CAD drawings (DWG, DXF), up to {MAX_MB} MB each after compression</p>
         </div>
+        <label className="flex items-start gap-2 text-sm text-slate-700">
+          <input type="checkbox" checked={keepOriginal} disabled={busy} onChange={(e) => setKeepOriginal(e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300" data-testid="keep-original" />
+          <span>
+            Keep original quality
+            <span className="block text-xs text-slate-500">Upload exactly as is – for drawings that must stay sharp. Otherwise photos and scanned PDFs are made smaller on this device; drawings and typed PDFs are never changed.</span>
+          </span>
+        </label>
         {chosen.length ? (
           <ul className="divide-y divide-slate-100 text-sm" data-testid="chosen-files">
             {chosen.map((c) => (
@@ -205,8 +224,8 @@ export function UploadDialog({ p, types, initialType, onClose, suggestFirst = fa
                   {c.error ? <span className="block text-xs text-red-700">{c.error}</span> : null}
                 </span>
                 <span className="flex shrink-0 items-center gap-2 text-xs text-slate-500">
-                  {c.status === "uploading" ? <span className="text-slate-700">Uploading…</span> : c.status === "stored" ? <Icon icon={CheckCircle2} size={14} className="text-emerald-700" /> : c.status === "failed" ? <Icon icon={CircleAlert} size={14} className="text-red-700" /> : null}
-                  {formatBytes(c.file.size)}
+                  {c.status === "uploading" ? <span className="text-slate-700">{c.progress ?? "Uploading…"}</span> : c.status === "stored" ? <Icon icon={CheckCircle2} size={14} className="text-emerald-700" /> : c.status === "failed" ? <Icon icon={CircleAlert} size={14} className="text-red-700" /> : null}
+                  {c.meta ? savedLabel(c.meta, formatBytes) || formatBytes(c.meta.size) : formatBytes(c.file.size)}
                   {!busy ? (
                     <button
                       type="button"

@@ -3,22 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { PreviewAnchor } from "@/lib/previewAnchor";
 import type { Quotation } from "@/lib/types";
+import { loadPdfJs } from "@/lib/pdf/pdfjs";
 import { renderQuotationBlob } from "./PdfPreview";
-
-// Legacy build includes polyfills for features not yet in all browsers (e.g. Map.getOrInsertComputed).
-type PdfJs = typeof import("pdfjs-dist/legacy/build/pdf.mjs");
-let pdfjsPromise: Promise<PdfJs> | null = null;
-
-function loadPdfJs() {
-  pdfjsPromise ??= import("pdfjs-dist/legacy/build/pdf.mjs").then((lib) => {
-    lib.GlobalWorkerOptions.workerSrc = new URL(
-      "pdfjs-dist/legacy/build/pdf.worker.min.mjs",
-      import.meta.url,
-    ).toString();
-    return lib;
-  });
-  return pdfjsPromise;
-}
 
 /** Text found on a rendered page, with whitespace stripped and each char's source item recorded. */
 interface PageText {

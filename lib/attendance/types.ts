@@ -32,6 +32,19 @@ export interface AttendanceRecord {
   history: RecordChange[];
 }
 
+/**
+ * Whether the group photos were taken on the day being logged (from the photos' EXIF date).
+ * ok: all taken that day · other_day: at least one taken on another day · no_date: some have no date (forwarded,
+ * edited or screenshots) and none is from another day. Saving is never blocked; the day is flagged.
+ */
+export interface PhotoCheck {
+  status: "ok" | "other_day" | "no_date";
+  /** Dates (yyyy-mm-dd) of photos taken on another day. */
+  otherDates: string[];
+  /** Photos without a date. */
+  undated: number;
+}
+
 /** A project's attendance log for one day: the group photo, or a site holiday. */
 export interface SiteDay {
   id: string;
@@ -43,6 +56,8 @@ export interface SiteDay {
   photoLocation: { lat: number; lng: number; accuracy: number } | null;
   /** Distance from the project's map pin, in metres. */
   photoDistanceM: number | null;
+  /** Photo date check at the last save (days saved before the check existed have none). */
+  photoCheck?: PhotoCheck;
   loggedBy: string;
   loggedAt: string;
   editedBy?: string;
@@ -52,7 +67,7 @@ export interface SiteDay {
 /** Attendance for the Factory / Site dashboards over a date range: who was where, which site days were logged. */
 export interface DashboardAttendance {
   records: Pick<AttendanceRecord, "personKind" | "personId" | "date" | "status" | "location" | "projectId">[];
-  siteDays: Pick<SiteDay, "projectId" | "date" | "holiday" | "loggedBy" | "loggedAt">[];
+  siteDays: (Pick<SiteDay, "projectId" | "date" | "holiday" | "loggedBy" | "loggedAt"> & { photoCheck?: PhotoCheck })[];
   /** Company holidays (no site reminders). */
   holidays: string[];
   /** Default daily site reminder time (HH:MM). */
@@ -132,6 +147,8 @@ export interface ProjectDayRow {
   loggedBy: string;
   loggedAt: string;
   edited: boolean;
+  /** Photo date check (logged days saved with the check). */
+  photoCheck?: PhotoCheck;
 }
 
 export interface DayPerson {

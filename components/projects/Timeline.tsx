@@ -8,7 +8,7 @@ import { useToast } from "@/components/Providers";
 import { Button, Card } from "@/components/ui/fields";
 import { EVENT_ICONS, Icon } from "@/components/ui/icons";
 import { useAuth } from "@/lib/auth/AuthProvider";
-import { uploadFile, type PhotoRef } from "@/lib/files";
+import { toPhotoRef, uploadFile, type PhotoRef } from "@/lib/files";
 import { formatDate } from "@/lib/format";
 import { projectRepo } from "@/lib/projects";
 import { MONEY_EVENT_TYPES } from "@/lib/projects/config";
@@ -98,8 +98,8 @@ function NoteComposer({ project }: { project: Project }) {
             e.target.value = "";
             for (const f of list) {
               try {
-                const m = await uploadFile(f);
-                setFiles((x) => [...x, { fileId: m.id, name: m.name, type: m.type, size: m.size, takenAt: m.takenAt, uploadedAt: m.createdAt }]);
+                const m = await uploadFile(f, { profile: "document" });
+                setFiles((x) => [...x, toPhotoRef(m)]);
               } catch (err) {
                 toast(err instanceof Error ? err.message : String(err), "error");
               }

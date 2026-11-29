@@ -7,32 +7,13 @@ import { Button, Card, NumberField, RowActions, TextArea, TextField, Toggle, mov
 import { COMPANY } from "@/config/company";
 import { shedArea, shedSize } from "@/lib/calc";
 import { emptyShedRow, uid } from "@/lib/defaults";
+import { imageToDataUrl } from "@/lib/files/compress";
 import { formatINR } from "@/lib/money";
 import { useQuotation } from "@/lib/store";
 
-/** Downscales an uploaded image so the PDF stays small. */
-async function fileToDataUrl(file: File, maxWidth = 1400): Promise<string> {
-  const src = await new Promise<string>((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(r.result as string);
-    r.onerror = () => reject(r.error);
-    r.readAsDataURL(file);
-  });
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const i = new Image();
-    i.onload = () => resolve(i);
-    i.onerror = () => reject(new Error("Could not read image"));
-    i.src = src;
-  });
-  const scale = Math.min(1, maxWidth / img.width);
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(img.width * scale);
-  canvas.height = Math.round(img.height * scale);
-  const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.85);
+/** Downscales an uploaded image (the "annexure" profile in lib/files/config.ts) so the PDF stays small. */
+async function fileToDataUrl(file: File): Promise<string> {
+  return (await imageToDataUrl(file, "annexure")).dataUrl;
 }
 
 export function AnnexuresStep() {

@@ -28,6 +28,8 @@ import {
   monthBounds,
   monthSummary,
   personKey,
+  photoCheckLabel,
+  photoDateCheck,
   remindersDue,
   todayIso,
   withinWindow,
@@ -304,6 +306,7 @@ export class LocalAttendanceRepository implements AttendanceRepository {
           loggedBy: day?.loggedBy ?? mine[0]?.loggedBy ?? "",
           loggedAt: day?.loggedAt ?? mine[0]?.loggedAt ?? "",
           edited: !!day?.editedAt || mine.some((r) => r.history.length > 0),
+          ...(day?.photoCheck && !day.holiday ? { photoCheck: clone(day.photoCheck) } : {}),
         };
       });
   }
@@ -444,24 +447,31 @@ export class LocalAttendanceRepository implements AttendanceRepository {
     this.write(RECORDS_KEY, list.filter((r) => !removedIds.has(r.id)));
 
     const distance = input.photoLocation && p.lat !== null && p.lng !== null ? distanceM(input.photoLocation, { lat: p.lat, lng: p.lng }) : null;
+    const allPhotos = existingDay ? [...existingDay.photos, ...input.photos] : input.photos;
+    // Worked out here (not by the caller) so every save is checked. Never blocks: the day is flagged.
+    const photoCheck = photoDateCheck(allPhotos, date);
     const day: SiteDay = existingDay
       ? {
           ...existingDay,
           holiday: false,
-          photos: [...existingDay.photos, ...input.photos],
+          photos: allPhotos,
+          photoCheck,
           photoLocation: input.photos.length ? input.photoLocation : existingDay.photoLocation,
           photoDistanceM: input.photos.length ? distance : existingDay.photoDistanceM,
           editedBy: a.id,
           editedAt: this.iso(),
         }
-      : { id: newId("sday"), projectId, date, holiday: false, photos: input.photos, photoLocation: input.photoLocation, photoDistanceM: distance, loggedBy: a.id, loggedAt: this.iso() };
+      : { id: newId("sday"), projectId, date, holiday: false, photos: input.photos, photoLocation: input.photoLocation, photoDistanceM: distance, photoCheck, loggedBy: a.id, loggedAt: this.iso() };
     this.write(SITE_DAYS_KEY, existingDay ? days.map((d) => (d.id === day.id ? day : d)) : [...days, day]);
 
     const saved = this.records().filter((r) => r.location === "site" && r.projectId === projectId && r.date === date);
     const emp = saved.filter((r) => r.personKind === "employee");
     const casual = saved.filter((r) => r.personKind === "casual");
     const who = this.nameOf("employee", a.id);
-    const far = distance !== null && distance > PHOTO_DISTANCE_WARN_M ? ` (photo taken ${(distance / 1000).toFixed(1)} km from the site pin)` : "";
+    const far = [
+      distance !== null && distance > PHOTO_DISTANCE_WARN_M ? ` (photo taken ${(distance / 1000).toFixed(1)} km from the site pin)` : "",
+      input.photos.length && photoCheck.status !== "ok" ? ` (${photoCheckLabel(photoCheck).toLowerCase()})` : "",
+    ].join("");
     const text =
       existingDay && !existingDay.holiday
         ? `Attendance for ${dayLabel(date)} edited: ${changes.join("; ") || "remarks or photo updated"}`
@@ -673,7 +683,7 @@ export class LocalAttendanceRepository implements AttendanceRepository {
         .map((r) => ({ personKind: r.personKind, personId: r.personId, date: r.date, status: r.status, location: r.location, projectId: r.projectId })),
       siteDays: this.siteDays()
         .filter((d) => inRange(d.date))
-        .map((d) => ({ projectId: d.projectId, date: d.date, holiday: d.holiday, loggedBy: d.loggedBy, loggedAt: d.loggedAt })),
+        .map((d) => ({ projectId: d.projectId, date: d.date, holiday: d.holiday, loggedBy: d.loggedBy, loggedAt: d.loggedAt, ...(d.photoCheck ? { photoCheck: clone(d.photoCheck) } : {}) })),
       holidays: this.holidays().map((h) => h.date).filter(inRange),
       reminderTime: this.o.settings.read().attendance.reminderTime,
     };

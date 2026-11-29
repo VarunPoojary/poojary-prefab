@@ -1,7 +1,7 @@
 import { supabase } from "@/lib/supabase/client";
 import { cloudEnabled } from "@/lib/supabase/config";
 import { IndexedDbFileStore } from "./indexeddb-store";
-import { prepareImage } from "./image";
+import { prepareFile, type PrepareOptions } from "./compress";
 import { SupabaseFileStore } from "./supabase-store";
 import type { FileStore, PhotoRef, StoredFileMeta } from "./types";
 
@@ -11,7 +11,7 @@ import type { FileStore, PhotoRef, StoredFileMeta } from "./types";
  */
 export const fileStore: FileStore = cloudEnabled ? new SupabaseFileStore(supabase) : new IndexedDbFileStore();
 
-/** Largest file accepted for upload by default (photos are shrunk first). Project documents allow more. */
+/** Largest file accepted for upload by default, checked after compression on the device. Project documents allow more. */
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 export class FileTooLargeError extends Error {
@@ -21,18 +21,53 @@ export class FileTooLargeError extends Error {
   }
 }
 
-/** Stores any file (photos are shrunk first) and returns its metadata. */
-export async function uploadFile(file: File, opts: { maxBytes?: number } = {}): Promise<StoredFileMeta & { takenAt: string | null; width: number; height: number }> {
-  const max = opts.maxBytes ?? MAX_FILE_BYTES;
-  const img = await prepareImage(file);
-  if (img.blob.size > max) throw new FileTooLargeError(file.name, img.blob.size, max);
-  const meta = await fileStore.put(img.blob, img.name);
-  return { ...meta, takenAt: img.takenAt, width: img.width, height: img.height };
+export interface UploadOptions extends PrepareOptions {
+  maxBytes?: number;
 }
 
-export async function uploadPhoto(file: File): Promise<PhotoRef> {
-  const m = await uploadFile(file);
-  return { fileId: m.id, name: m.name, type: m.type, size: m.size, takenAt: m.takenAt, uploadedAt: m.createdAt, width: m.width, height: m.height };
+export type UploadedFile = StoredFileMeta & {
+  takenAt: string | null;
+  width: number;
+  height: number;
+  /** Size of the file as picked. */
+  originalSize: number;
+  compressed: boolean;
+  note?: string;
+};
+
+/**
+ * Compresses a file on the device (lib/files/compress.ts), checks the size limit on the result and stores it.
+ * Profile "photo" by default; documents use "document"; keepOriginal stores it exactly as picked.
+ */
+export async function uploadFile(file: File, opts: UploadOptions = {}): Promise<UploadedFile> {
+  const max = opts.maxBytes ?? MAX_FILE_BYTES;
+  const p = await prepareFile(file, opts);
+  if (p.blob.size > max) throw new FileTooLargeError(file.name, p.blob.size, max);
+  opts.onProgress?.("Uploading…");
+  const blob = p.blob.type === p.type ? p.blob : new Blob([p.blob], { type: p.type });
+  const meta = await fileStore.put(blob, p.name);
+  return { ...meta, takenAt: p.takenAt, width: p.width, height: p.height, originalSize: p.originalSize, compressed: p.compressed, note: p.note };
+}
+
+export const toPhotoRef = (m: UploadedFile): PhotoRef => ({
+  fileId: m.id,
+  name: m.name,
+  type: m.type,
+  size: m.size,
+  takenAt: m.takenAt,
+  uploadedAt: m.createdAt,
+  width: m.width,
+  height: m.height,
+  ...(m.compressed ? { originalSize: m.originalSize } : {}),
+});
+
+export async function uploadPhoto(file: File, opts: UploadOptions = {}): Promise<PhotoRef> {
+  return toPhotoRef(await uploadFile(file, opts));
+}
+
+/** "4.2 MB → 380 KB" when the file was made smaller on the device, else "". */
+export function savedLabel(m: { size: number; originalSize?: number }, format: (n: number) => string): string {
+  return m.originalSize && m.originalSize > m.size ? `${format(m.originalSize)} → ${format(m.size)}` : "";
 }
 
 /** Something that points at file bytes: a stored file id, or (older records) a data: URL. */
@@ -69,3 +104,4 @@ export async function openFile(src: FileSource, view = true) {
 }
 
 export type { FileStore, PhotoRef, StoredFileMeta } from "./types";
+export type { CompressProfile } from "./config";

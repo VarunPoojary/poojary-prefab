@@ -9,7 +9,7 @@ import { SettingsStore } from "@/lib/settings/store";
 import { memoryStorage } from "@/lib/storage";
 import type { PhotoRef } from "@/lib/files/types";
 import { LocalAttendanceRepository, type Actor } from "./local-repo";
-import { addDays, distanceM, monthSummary, productivity, remindersDue, todayIso, withinWindow } from "./rules";
+import { addDays, distanceM, monthSummary, photoCheckLabel, photoDateCheck, productivity, remindersDue, todayIso, withinWindow } from "./rules";
 import { AttendanceConflictError } from "./types";
 
 const photo: PhotoRef = { fileId: "f1", name: "crew.jpg", type: "image/jpeg", size: 10, takenAt: null, uploadedAt: "" };
@@ -43,6 +43,19 @@ function setup(hour = 12) {
 }
 
 describe("attendance rules", () => {
+  it("checks the group photo's date against the day being logged", () => {
+    const at = (takenAt: string | null) => ({ takenAt });
+    expect(photoDateCheck([at("2026-11-29T09:14:00")], "2026-11-29")).toEqual({ status: "ok", otherDates: [], undated: 0 });
+    expect(photoDateCheck([at("2026-11-26T18:00:00")], "2026-11-29")).toEqual({ status: "other_day", otherDates: ["2026-11-26"], undated: 0 });
+    expect(photoDateCheck([at(null)], "2026-11-29")).toEqual({ status: "no_date", otherDates: [], undated: 1 });
+    // Another day outranks a missing date.
+    expect(photoDateCheck([at(null), at("2026-11-29T09:00:00"), at("2026-11-28T23:59:00"), at("2026-11-28T08:00:00")], "2026-11-29")).toEqual({ status: "other_day", otherDates: ["2026-11-28"], undated: 1 });
+    expect(photoCheckLabel(undefined)).toBe("");
+    expect(photoCheckLabel({ status: "ok", otherDates: [], undated: 0 })).toBe("");
+    expect(photoCheckLabel({ status: "no_date", otherDates: [], undated: 1 })).toBe("Photo date not verified");
+    expect(photoCheckLabel({ status: "other_day", otherDates: ["2026-11-26"], undated: 0 })).toBe("Photo from 26 Nov");
+  });
+
   it("summarises days worked and Not logged days", () => {
     expect(monthSummary(["present", "half", "absent", "holiday", null, "present"])).toEqual({ present: 2, half: 1, absent: 1, holiday: 1, notLogged: 1, daysWorked: 2.5 });
   });
@@ -112,13 +125,35 @@ describe("LocalAttendanceRepository", () => {
     expect(day.employees.map((p) => p.name)).toEqual(["Sunil More"]);
     expect(day.casual[0].record.status).toBe("half");
     const ev = await projects.events(id, { types: ["attendance"] });
-    expect(ev.items[0].text).toBe(`Attendance logged for ${ev.items[0].text.split("for ")[1].split(":")[0]}: 1 employee present, 1 casual worker half day — by Rahul Jadhav`);
+    expect(ev.items[0].text).toBe(`Attendance logged for ${ev.items[0].text.split("for ")[1].split(":")[0]}: 1 employee present, 1 casual worker half day — by Rahul Jadhav (photo date not verified)`);
     // Editing: change status, remove the casual worker.
     clock.now += 60_000;
     await repo.saveSiteDay(id, { date: today, entries: [{ ...entries[0], status: "half" }], photos: [], photoLocation: null, resolutions: {} });
     const ev2 = await projects.events(id, { types: ["attendance"] });
     expect(ev2.items[0].text).toMatch(/edited: Sunil More changed Present → Half day; Shankar Gawande removed/);
     expect((await repo.projectDay(id, today)).casual).toEqual([]);
+  });
+
+  it("saves a photo from another day or without a date, and flags the day", async () => {
+    const { repo, projects, projectId, today } = setup();
+    const id = await projectId("Poly houses");
+    const entries = [{ personKind: "employee" as const, personId: "e_sunil", status: "present" as const, remarks: "" }];
+    const yesterday = addDays(today, -1);
+    const old = { ...photo, fileId: "old", takenAt: `${addDays(yesterday, -2)}T10:00:00` };
+    await repo.saveSiteDay(id, { date: yesterday, entries, photos: [old], photoLocation: null, resolutions: {} });
+    let row = (await repo.projectDays(id, yesterday, yesterday))[0];
+    expect(row.photoCheck).toEqual({ status: "other_day", otherDates: [addDays(yesterday, -2)], undated: 0 });
+    expect((await projects.events(id, { types: ["attendance"] })).items[0].text).toMatch(/\(photo from /);
+    // Adding a photo taken that day doesn't clear the earlier photo's flag.
+    const good = { ...photo, fileId: "good", takenAt: `${yesterday}T09:00:00` };
+    await repo.saveSiteDay(id, { date: yesterday, entries, photos: [good], photoLocation: null, resolutions: {} });
+    expect((await repo.projectDay(id, yesterday)).siteDay?.photoCheck?.status).toBe("other_day");
+    // A day with only a dated photo from that day is fine; one without a date is "not verified".
+    await repo.saveSiteDay(id, { date: today, entries, photos: [{ ...good, fileId: "g2", takenAt: `${today}T08:00:00` }], photoLocation: null, resolutions: {} });
+    row = (await repo.projectDays(id, today, today))[0];
+    expect(row.photoCheck?.status).toBe("ok");
+    const att = await repo.dashboardAttendance(today, today);
+    expect(att.siteDays.find((d) => d.projectId === id && d.date === today)?.photoCheck?.status).toBe("ok");
   });
 
   it("asks which record to keep when a person is already marked elsewhere that day", async () => {
