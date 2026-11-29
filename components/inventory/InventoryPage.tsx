@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowRightLeft, PackagePlus, Pencil, Plus, Search, ShoppingCart, Tag } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, PackagePlus, Pencil, Plus, Search, ShoppingCart, SlidersHorizontal, Tag, Trash2, Truck, Undo2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { EmptyState, LoadingRows, PageContainer, PageHeader } from "@/components/crm/ui";
@@ -262,15 +262,22 @@ export function InventoryPage() {
                 <Icon icon={ShoppingCart} />
                 Purchase
               </Button>
-              <OptionsMenu
-                label="More stock entries"
-                items={[
-                  { label: "Issue to project", onSelect: () => setDialog({ type: "issue" }) },
-                  { label: "Return to store", onSelect: () => setDialog({ type: "return" }) },
-                  { label: "Adjust store stock", onSelect: () => setDialog({ type: "adjust" }) },
-                  { label: "New material", onSelect: () => setNewItem("variable") },
-                ]}
-              />
+              <Button onClick={() => setDialog({ type: "issue" })}>
+                <Icon icon={Truck} />
+                Issue to project
+              </Button>
+              <Button onClick={() => setDialog({ type: "return" })}>
+                <Icon icon={Undo2} />
+                Return to store
+              </Button>
+              <Button onClick={() => setDialog({ type: "adjust" })}>
+                <Icon icon={SlidersHorizontal} />
+                Adjust stock
+              </Button>
+              <Button onClick={() => setNewItem("variable")}>
+                <Icon icon={Plus} />
+                New material
+              </Button>
             </>
           ) : (
             <>
@@ -286,7 +293,10 @@ export function InventoryPage() {
                 <Icon icon={ArrowRightLeft} />
                 Move
               </Button>
-              <OptionsMenu label="More tool entries" items={[{ label: "Write off (lost / damaged)", onSelect: () => setDialog({ type: "write_off" }) }]} />
+              <Button onClick={() => setDialog({ type: "write_off" })} title="Lost or damaged tools">
+                <Icon icon={Trash2} />
+                Write off
+              </Button>
             </>
           )
         }

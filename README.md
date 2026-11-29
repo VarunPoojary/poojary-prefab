@@ -545,7 +545,8 @@ profile, 1400 px) because they are drawn into the PDF.
   - **Sell**: buyer (a CRM client or any name), invoice number, reason, item lines; each line shows what the store
     has, and the sale is refused if there isn't enough.
   - **Issue to project** (store → site, used there), **Return to store** (leftovers back from a site) and **Adjust
-    store stock** (+ / − with a reason such as *Damaged* or *Count correction*) are in the ⋮ menu.
+    stock** (+ / − with a reason such as *Damaged* or *Count correction*) and **New material** are buttons next to
+    *Sell* / *Purchase* (Permanent tab: *New item*, *Add units*, *Move*, *Write off*).
   - Each material shows its store quantity, minimum and a red **Low** badge below the minimum, with when it was last
     bought and last issued or sold. Tiles: items in stock, below minimum, purchases and issues / sales this month.
 - **Search** (name, code, size / model, category) works on the open tab. Click an item for where its units are (or
