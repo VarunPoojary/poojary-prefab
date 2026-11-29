@@ -141,6 +141,22 @@ export const DEFAULT_LISTS = {
   ),
   inventoryUnits: items(["nos", "Nos"], ["sheets", "Sheets"], ["mt", "MT"], ["kg", "kg"], ["rmt", "Rmt"], ["sqft", "sq ft"], ["box", "Box"], ["set", "Set"], ["ltr", "Ltr"]),
   inventoryReasons: items(["damaged", "Damaged"], ["lost", "Lost"], ["scrapped", "Scrapped"], ["count_correction", "Count correction"], ["returned_vendor", "Returned to vendor"]),
+  vendorCategories: items(
+    ["steel", "Steel"],
+    ["panels", "PUF / sandwich panels"],
+    ["roofing", "Roofing & cladding"],
+    ["boards", "Cement boards"],
+    ["hardware", "Hardware & fasteners"],
+    ["electrical", "Electrical"],
+    ["paint", "Paint & consumables"],
+    ["transport", "Transport"],
+    ["crane", "Crane hire"],
+    ["civil", "Civil contractor"],
+    ["erection", "Erection subcontractor"],
+    ["consultant", "Consultant"],
+    ["other", "Other"],
+  ),
+  vendorDocTypes: items(["gst", "GST certificate"], ["pan", "PAN card"], ["cheque", "Cancelled cheque"], ["msme", "MSME certificate"], ["rate_contract", "Rate contract"], ["other", "Other"]),
 };
 
 /** Document type values the app itself uses (linked quotation, enquiry attachments). Keep them in the list. */
@@ -167,6 +183,8 @@ export const LIST_LABELS: Record<ListKey, { title: string; hint: string }> = {
   inventoryCategories: { title: "Inventory categories", hint: "Groups of tools and material on the Inventory page." },
   inventoryUnits: { title: "Inventory units", hint: "Units for counting tools and material (Nos, Sheets, MT…)." },
   inventoryReasons: { title: "Inventory reasons", hint: "Asked when tools are written off or store stock is adjusted." },
+  vendorCategories: { title: "Vendor categories", hint: "What vendors supply; used to filter the Vendors page." },
+  vendorDocTypes: { title: "Vendor document types", hint: "Documents kept on a vendor (GST certificate, cancelled cheque…)." },
 };
 
 export type BudgetGroup = "design" | "factory" | "transport" | "site" | "labour";

@@ -1,5 +1,6 @@
 import { addDays, todayIso } from "@/lib/projects/rules";
 import type { Project } from "@/lib/projects/types";
+import { SEED_VENDOR_IDS } from "@/lib/vendors/seed";
 import { STORE, formatItemCode, formatTxnCode } from "./rules";
 import type { InventoryItem, InventoryTxn, ItemKind, Place, TxnType } from "./types";
 
@@ -74,6 +75,8 @@ export function seedInventory(o: { now: number; projects: Project[] }) {
       at: at(daysAgo),
       cancelled: null,
       ...o2,
+      // Demo suppliers that are on the Vendors list are linked; the rest stay typed (for the import).
+      vendorId: type === "purchase" && o2.party ? SEED_VENDOR_IDS[o2.party] ?? null : null,
     });
   };
 

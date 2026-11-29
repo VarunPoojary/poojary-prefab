@@ -29,6 +29,7 @@ export const ASSIGNABLE_PAGES = [
   { key: "payroll", label: "Payroll", hint: "View payroll, give advances, record salary payments" },
   { key: "expenses", label: "Expenses", hint: "View all project expenses and record payments" },
   { key: "inventory", label: "Inventory", hint: "Company tools and material stock: purchases, sales, issues, moves" },
+  { key: "vendors", label: "Vendors", hint: "Supplier list: add and edit vendors, their documents and history (bank details and spend need Expenses)" },
 ] as const;
 
 export type PageKey = (typeof ASSIGNABLE_PAGES)[number]["key"];
@@ -46,8 +47,8 @@ export interface RoleDef {
 
 export const DEFAULT_ROLES: RoleDef[] = [
   { id: ADMIN_ROLE, name: "Admin", pages: [...PAGE_KEYS], builtIn: true },
-  { id: "staff", name: "Staff", pages: ["enquiries", "clients", "quotations", "projects", "my-tasks"] },
-  { id: "accountant", name: "Accountant", pages: ["payroll", "expenses"] },
+  { id: "staff", name: "Staff", pages: ["enquiries", "clients", "quotations", "projects", "my-tasks", "vendors"] },
+  { id: "accountant", name: "Accountant", pages: ["payroll", "expenses", "vendors"] },
 ];
 
 /** Cleans stored roles: Admin first and complete, known pages only, no duplicate ids. Missing → the defaults. */

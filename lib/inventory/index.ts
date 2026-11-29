@@ -4,6 +4,7 @@ import { notificationStore } from "@/lib/notifications";
 import { projectRepo } from "@/lib/projects";
 import { LocalProjectRepository } from "@/lib/projects/local-repo";
 import { SettingsStore } from "@/lib/settings/store";
+import { VendorStore } from "@/lib/vendors/store";
 import { cloudEnabled, withCloudSync } from "@/lib/supabase";
 import { LocalInventoryRepository } from "./local-repo";
 import type { InventoryRepository } from "./repository";
@@ -16,6 +17,7 @@ function create(): InventoryRepository {
     settings: new SettingsStore(),
     projects: projectRepo,
     notifications: notificationStore,
+    vendors: new VendorStore(undefined, !cloudEnabled),
     getActor: async () => {
       const s = await authService.getSession();
       return s ? { id: s.user.id, role: s.user.role } : null;

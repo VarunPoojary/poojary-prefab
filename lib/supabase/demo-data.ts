@@ -17,6 +17,7 @@ import { LocalProjectRepository, type Actor } from "@/lib/projects/local-repo";
 import { SettingsStore, defaultSettings } from "@/lib/settings/store";
 import { memoryStorage } from "@/lib/storage";
 import { COLLECTIONS } from "./collections";
+import { VendorStore } from "@/lib/vendors/store";
 import { SUPABASE_PASSWORD_MARKER } from "./config";
 
 /** Passwords used by the demo logins (see README → Demo accounts). */
@@ -42,9 +43,10 @@ export async function buildDemoData(now = Date.now()): Promise<StartingData> {
   const sources = { enquiries: () => crm.readAllEnquiries(), clients: () => crm.readAllClients(), quotations: () => quotes.readAllRecords() };
   const projects = new LocalProjectRepository({ storage: st, sources, people, settings, notifications, getActor, latencyMs: 0, now: () => now });
   const attendance = new LocalAttendanceRepository({ storage: st, people, settings, projects, notifications, getActor, latencyMs: 0, now: () => now });
-  const expenses = new LocalExpenseRepository({ storage: st, people, settings, projects, attendance, notifications, getActor, latencyMs: 0, now: () => now });
+  const vendors = new VendorStore(st, true, () => now);
+  const expenses = new LocalExpenseRepository({ storage: st, people, settings, projects, attendance, notifications, vendors, getActor, latencyMs: 0, now: () => now });
   const payroll = new LocalPayrollRepository({ storage: st, people, settings, attendance, notifications, getActor, latencyMs: 0, now: () => now });
-  const inventory = new LocalInventoryRepository({ storage: st, people, settings, projects, notifications, getActor, latencyMs: 0, now: () => now });
+  const inventory = new LocalInventoryRepository({ storage: st, people, settings, projects, notifications, vendors, getActor, latencyMs: 0, now: () => now });
   const employees = new LocalEmployeeRepository(people, getActor, 0, () => now);
   // Same order as "Reset demo data" in the browser: later modules build on the earlier ones.
   await quotes.resetDemoData();
@@ -55,6 +57,8 @@ export async function buildDemoData(now = Date.now()): Promise<StartingData> {
   await expenses.resetDemoData();
   await payroll.resetDemoData();
   await inventory.resetDemoData();
+  vendors.clear();
+  vendors.all(); // demo vendors (the inventory and expense demo data link to their fixed ids)
   if (data.getItem("pppl.settings.v1") === null) settings.write(defaultSettings());
 
   const logins: StartingData["logins"] = [];

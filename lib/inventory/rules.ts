@@ -169,7 +169,7 @@ export function validateTxn(t: TxnInput, o: { items: InventoryItem[]; today: str
   };
   switch (t.type) {
     case "purchase":
-      if (!t.party.trim()) issues.push("Enter the vendor.");
+      if (!t.party.trim() && !t.vendorId) issues.push("Choose the vendor.");
       if (t.to?.kind === "site") needProject("it was bought for");
       else if (t.to?.kind !== "factory") issues.push("Choose where it goes: into the store or straight to a project.");
       break;

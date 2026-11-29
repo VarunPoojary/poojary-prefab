@@ -10,6 +10,8 @@ import { onTeam, todayIso } from "@/lib/projects/rules";
 import { ProjectForbiddenError, type Project } from "@/lib/projects/types";
 import type { SettingsStore } from "@/lib/settings/store";
 import { appStorage, type KeyValueStorage } from "@/lib/storage";
+import { sameTypedName } from "@/lib/vendors/rules";
+import type { VendorStore } from "@/lib/vendors/store";
 import type { InventoryRepository } from "./repository";
 import { STORE, TXN_KIND, balances, firstShortfall, fmtQty, formatItemCode, formatTxnCode, holdings, matchesTxn, placeFromKey, placeLabel, projectUsage, storeQty, validateTxn } from "./rules";
 import { seedInventory } from "./seed";
@@ -33,6 +35,8 @@ export interface LocalInventoryOptions {
   settings: SettingsStore;
   projects: Pick<LocalProjectRepository, "readAllProjects" | "appendEvents">;
   notifications: NotificationStore;
+  /** Purchases and returns to vendor are linked to a vendor from the Vendors list. */
+  vendors: VendorStore;
   getActor: () => Promise<Actor | null>;
   latencyMs?: number;
   seed?: boolean;
@@ -245,6 +249,15 @@ export class LocalInventoryRepository implements InventoryRepository {
     }
     if (t.type !== "move" || t.to?.kind !== "site") t.expectedReturn = null;
     if (t.type !== "sale") t.clientId = null;
+    // Purchases and returns to the vendor name the vendor from the list; the name is kept as it is today.
+    const needsVendor = t.type === "purchase" || (t.type === "adjust" && t.reason === "returned_vendor");
+    if (needsVendor) {
+      const v = this.o.vendors.find(t.vendorId);
+      if (!v) throw new ValidationError([t.type === "purchase" ? "Choose the vendor (or add a new one)." : "Choose the vendor the material went back to."]);
+      if (!v.active) throw new ValidationError([`${v.name} is marked inactive; choose another vendor or make it active again.`]);
+      t.party = v.name;
+      t.vendorId = v.id;
+    } else t.vendorId = null;
 
     const open = (id: string) => {
       const p = this.projects().find((x) => x.id === id);
@@ -399,6 +412,19 @@ export class LocalInventoryRepository implements InventoryRepository {
   }
   readAllTxns() {
     return this.txns();
+  }
+  /** Vendors import: links unlinked purchases / returns to vendor typed with one of these names. */
+  linkVendorNames(names: string[], vendor: { id: string; name: string }, by: string): number {
+    void by;
+    let n = 0;
+    const list = this.txns().map((t) => {
+      const vendorTxn = t.type === "purchase" || (t.type === "adjust" && t.reason === "returned_vendor");
+      if (!vendorTxn || t.vendorId || !names.some((x) => sameTypedName(x, t.party))) return t;
+      n++;
+      return { ...t, vendorId: vendor.id };
+    });
+    if (n) this.saveTxns(list);
+    return n;
   }
 
   async resetDemoData() {

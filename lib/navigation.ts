@@ -108,6 +108,13 @@ export const NAV_ITEMS: NavItem[] = [
     status: "ready",
   },
   {
+    key: "vendors",
+    label: "Vendors",
+    href: "/vendors",
+    description: "Suppliers, contractors and what was bought from them",
+    status: "ready",
+  },
+  {
     key: "employees",
     label: "Employees",
     href: "/employees",

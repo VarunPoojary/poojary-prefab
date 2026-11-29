@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { VendorStore } from "@/lib/vendors/store";
 import { LocalAttendanceRepository } from "@/lib/attendance/local-repo";
 import { SessionStorageCrmRepository } from "@/lib/crm/session-repo";
 import { SessionStorageRepository } from "@/lib/data/session-repo";
@@ -35,7 +36,7 @@ function setup() {
     now: () => clock.now,
   });
   const attendance = new LocalAttendanceRepository({ storage: () => data, people, settings, projects, notifications, getActor, latencyMs: 0, now: () => clock.now });
-  const repo = new LocalExpenseRepository({ storage: () => data, people, settings, projects, attendance, notifications, getActor, latencyMs: 0, now: () => clock.now });
+  const repo = new LocalExpenseRepository({ storage: () => data, people, settings, projects, attendance, notifications, vendors: new VendorStore(() => data), getActor, latencyMs: 0, now: () => clock.now });
   const today = todayIso(clock.now);
   const poly = async () => (await projects.list({ statuses: [] })).find((p) => p.name.includes("Poly houses"))!;
   return { actor, projects, repo, notifications, today, poly };

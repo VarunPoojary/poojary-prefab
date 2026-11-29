@@ -91,7 +91,14 @@ export function TxnRow({ t, L, canCancel, onCancel, compact }: { t: InventoryTxn
           </div>
           <p className="text-xs text-slate-600">
             {route}
-            {t.party ? ` · ${t.type === "purchase" ? "from" : "to"} ${t.party}` : ""}
+            {t.party ? ` · ${t.type === "purchase" ? "from" : "to"} ` : ""}
+            {t.party && t.vendorId ? (
+              <Link href={`/vendors/${t.vendorId}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>
+                {t.party}
+              </Link>
+            ) : (
+              t.party
+            )}
             {t.reference ? ` · ${t.reference}` : ""}
             {t.expectedReturn ? ` · due back ${formatDate(t.expectedReturn)}` : ""}
           </p>

@@ -16,6 +16,7 @@ import { dayLabel } from "@/lib/attendance/rules";
 import { BillPicker, MoneyField, PaymentFields, blankPayment, issuesOf, rupee } from "./bits";
 import { HardHat, TriangleAlert, X } from "lucide-react";
 import { Icon } from "@/components/ui/icons";
+import { VendorPicker } from "@/components/vendors/bits";
 
 type Mode = "request" | "add" | "edit";
 
@@ -27,6 +28,7 @@ const fromExpense = (e: Expense): ExpenseInput => ({
   amountPaise: e.amountPaise,
   gstPaise: e.gstPaise,
   paidTo: e.paidTo,
+  vendorId: e.vendorId ?? null,
   quantity: e.quantity,
   unit: e.unit,
   stage: e.stage ?? "",
@@ -164,12 +166,12 @@ export function ExpenseDialog({ project, mode, expense, initialFill, onClose }: 
     if (!f.billNumber.trim() && !(f.paidTo.trim() && f.amountPaise)) return;
     const t = setTimeout(() => {
       void expenseRepo
-        .duplicates(project.id, { billNumber: f.billNumber, paidTo: f.paidTo, amountPaise: f.amountPaise, date: f.date }, expense?.id)
+        .duplicates(project.id, { billNumber: f.billNumber, paidTo: f.paidTo, vendorId: f.vendorId ?? null, amountPaise: f.amountPaise, date: f.date }, expense?.id)
         .then(setDups)
         .catch(() => undefined);
     }, 400);
     return () => clearTimeout(t);
-  }, [f.billNumber, f.paidTo, f.amountPaise, f.date, project.id, expense?.id]);
+  }, [f.billNumber, f.paidTo, f.vendorId, f.amountPaise, f.date, project.id, expense?.id]);
   const shownDups = !f.billNumber.trim() && !(f.paidTo.trim() && f.amountPaise) ? [] : dups;
 
   const save = useExpenseMutation(() => {
@@ -249,7 +251,14 @@ export function ExpenseDialog({ project, mode, expense, initialFill, onClose }: 
           <TextField className="sm:col-span-2" label="Description" required value={f.description} onChange={(v) => set("description", v)} placeholder="e.g. Crane hire for rafter lifting, 8 hours" />
           <MoneyField label="Amount incl. GST" required value={f.amountPaise} onChange={(v) => set("amountPaise", v)} />
           <MoneyField label="GST included" value={f.gstPaise} onChange={(v) => set("gstPaise", v)} hint="The GST part, if there is a GST bill." />
-          <TextField label="Paid to" required value={f.paidTo} onChange={(v) => set("paidTo", v)} placeholder="Vendor, contractor or person" />
+          <VendorPicker
+            label="Paid to"
+            required
+            allowFreeText
+            placeholder="Search vendors, or type a one-off payee…"
+            value={{ vendorId: f.vendorId ?? null, name: f.paidTo }}
+            onChange={(v) => setF((x) => ({ ...x, vendorId: v.vendorId, paidTo: v.name }))}
+          />
           <div className="grid grid-cols-[1fr_7rem] gap-2">
             <NumberField label="Quantity" value={f.quantity} onChange={(v) => set("quantity", v)} />
             <TextField label="Unit" value={f.unit} onChange={(v) => set("unit", v)} placeholder="hours, MT…" />

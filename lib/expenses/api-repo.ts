@@ -88,7 +88,7 @@ export class ApiExpenseRepository implements ExpenseRepository {
   remove(id: string, reason: string) {
     return this.send<Expense>("POST", `/expenses/${id}/delete`, { reason });
   }
-  duplicates(projectId: string, input: Pick<ExpenseInput, "billNumber" | "paidTo" | "amountPaise" | "date">, excludeId?: string) {
+  duplicates(projectId: string, input: Pick<ExpenseInput, "billNumber" | "paidTo" | "amountPaise" | "date" | "vendorId">, excludeId?: string) {
     return this.send<DuplicateHit[]>("POST", `/projects/${projectId}/expenses/duplicates`, { ...input, excludeId });
   }
   casualFill(projectId: string, date: string) {

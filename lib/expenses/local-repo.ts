@@ -17,6 +17,8 @@ import { CASUAL_LABOUR_CATEGORY, EXPENSE_CATEGORIES, categoryLabel, expenseStatu
 import type { ExpensePageAccess, ExpenseRepository } from "./repository";
 import { alertsCrossed, budgetVsActual, casualLine, expenseTotals, findDuplicates, formatExpenseCode, matchesFilters, paymentIssues, showPaise, spendByGroup, validateExpense } from "./rules";
 import { seedExpenses } from "./seed";
+import { sameTypedName } from "@/lib/vendors/rules";
+import type { VendorStore } from "@/lib/vendors/store";
 import {
   ExpenseTransitionError,
   type AddAs,
@@ -47,6 +49,8 @@ export interface LocalExpenseOptions {
   settings: SettingsStore;
   projects: Pick<LocalProjectRepository, "readAllProjects" | "appendEvents">;
   attendance: Pick<LocalAttendanceRepository, "readAllRecords" | "readCasualWorkers">;
+  /** "Paid to" can be a vendor from the Vendors list. */
+  vendors: VendorStore;
   notifications: NotificationStore;
   getActor: () => Promise<Actor | null>;
   latencyMs?: number;
@@ -272,7 +276,7 @@ export class LocalExpenseRepository implements ExpenseRepository {
     return out;
   }
 
-  async duplicates(projectId: string, input: Pick<ExpenseInput, "billNumber" | "paidTo" | "amountPaise" | "date">, excludeId?: string) {
+  async duplicates(projectId: string, input: Pick<ExpenseInput, "billNumber" | "paidTo" | "amountPaise" | "date" | "vendorId">, excludeId?: string) {
     const a = await this.actor();
     this.viewProject(projectId, a);
     return findDuplicates(input, this.all().filter((e) => e.projectId === projectId), excludeId);
@@ -326,7 +330,16 @@ export class LocalExpenseRepository implements ExpenseRepository {
 
   /* ---------- changes ---------- */
 
-  private clean(input: ExpenseInput, p: Project): Omit<Expense, "id" | "code" | "projectId" | "status" | "payment" | "rejectReason" | "deleteReason" | "deletedFrom" | "requestedBy" | "requestedAt" | "history" | "updatedAt"> {
+  private clean(input: ExpenseInput, p: Project, cur?: Expense): Omit<Expense, "id" | "code" | "projectId" | "status" | "payment" | "rejectReason" | "deleteReason" | "deletedFrom" | "requestedBy" | "requestedAt" | "history" | "updatedAt"> {
+    // A vendor from the list: "Paid to" is the vendor's name (an inactive vendor stays on older bills only).
+    let vendorId: string | null = null;
+    if (input.vendorId) {
+      const v = this.o.vendors.find(input.vendorId);
+      if (!v) throw new ValidationError(["That vendor no longer exists; choose another or type the payee."]);
+      if (!v.active && !(cur && cur.vendorId === v.id)) throw new ValidationError([`${v.name} is marked inactive; choose another vendor.`]);
+      vendorId = v.id;
+      input = { ...input, paidTo: v.name };
+    }
     const issues = validateExpense(input, { today: this.today(), categories: EXPENSE_CATEGORIES });
     if (issues.length) throw new ValidationError(issues);
     return {
@@ -337,6 +350,7 @@ export class LocalExpenseRepository implements ExpenseRepository {
       amountPaise: input.amountPaise!,
       gstPaise: input.gstPaise,
       paidTo: input.paidTo.trim(),
+      vendorId,
       quantity: input.quantity,
       unit: input.quantity !== null ? input.unit.trim() : "",
       stage: input.stage || currentStage(p.stages) || null,
@@ -474,7 +488,7 @@ export class LocalExpenseRepository implements ExpenseRepository {
     const e = this.find(list, id);
     if (e.status === "deleted" || e.status === "rejected") throw new ExpenseTransitionError(`${e.code} is ${expenseStatusMeta(e.status).label.toLowerCase()} and can't be edited.`);
     const p = this.project(e.projectId);
-    const f = this.clean({ ...input, casual: input.casual === undefined ? e.casual : input.casual }, p);
+    const f = this.clean({ ...input, casual: input.casual === undefined ? e.casual : input.casual }, p, e);
     if (f.casual) {
       const dup = this.casualExpenseFor(list, e.projectId, f.casual.date, e.id);
       if (dup) throw new ValidationError([`Casual labour for ${f.casual.date} is already requested (${dup.code}).`]);
@@ -490,6 +504,7 @@ export class LocalExpenseRepository implements ExpenseRepository {
     cmp("Amount", showPaise(e.amountPaise), showPaise(f.amountPaise));
     cmp("GST", showPaise(e.gstPaise), showPaise(f.gstPaise));
     cmp("Paid to", e.paidTo, f.paidTo);
+    if (!("Paid to" in changes) && (e.vendorId ?? null) !== f.vendorId) cmp("Vendor", e.vendorId ? "linked" : "typed name", f.vendorId ? "linked" : "typed name");
     cmp("Quantity", e.quantity === null ? "" : `${e.quantity} ${e.unit}`, f.quantity === null ? "" : `${f.quantity} ${f.unit}`);
     cmp("Project stage", stageLabel(e.stage), stageLabel(f.stage));
     cmp("Bill number", e.billNumber, f.billNumber);
@@ -536,6 +551,25 @@ export class LocalExpenseRepository implements ExpenseRepository {
     const a = await this.actor();
     if (!roleHasPage(a.role, "expenses")) throw new ProjectForbiddenError("Your role doesn't include the Expenses page.");
     return this.o.projects.readAllProjects().map((p) => ({ id: p.id, code: p.code, name: p.name, status: p.status }));
+  }
+
+  /* ---------- vendors ---------- */
+
+  readAllExpenses(): Expense[] {
+    return this.all();
+  }
+  /** Vendors import: links unlinked expenses paid to one of these names (casual labour is left alone). */
+  linkVendorNames(names: string[], vendor: { id: string; name: string }, by: string): number {
+    const list = this.all();
+    let n = 0;
+    for (const e of list) {
+      if (e.vendorId || e.casual || !names.some((x) => sameTypedName(x, e.paidTo))) continue;
+      e.vendorId = vendor.id;
+      e.history.push({ at: this.iso(), by, action: "edited", changes: { Vendor: [e.paidTo, `${vendor.name} (linked)`] } });
+      n++;
+    }
+    if (n) this.save(list);
+    return n;
   }
 
   async resetDemoData() {

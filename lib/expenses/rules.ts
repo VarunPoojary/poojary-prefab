@@ -41,6 +41,7 @@ export function matchesFilters(e: Expense, f: ExpenseFilters, name: (id: string)
   if (f.to && e.date > f.to) return false;
   if (f.requestedBy && e.requestedBy !== f.requestedBy) return false;
   if (f.stage && e.stage !== f.stage) return false;
+  if (f.vendorId && e.vendorId !== f.vendorId) return false;
   const terms = (f.search ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   if (terms.length) {
     const hay = `${e.code} ${e.description} ${e.paidTo} ${e.billNumber} ${name(e.requestedBy)}`.toLowerCase();
@@ -116,7 +117,7 @@ export function alertsCrossed(budgetPaise: Paise, before: Paise, after: Paise): 
  * Possible duplicate bills on the project: same bill number, or same paid to + amount within a day.
  * Rejected and deleted expenses are ignored.
  */
-export function findDuplicates(input: Pick<ExpenseInput, "billNumber" | "paidTo" | "amountPaise" | "date">, list: Expense[], excludeId?: string): DuplicateHit[] {
+export function findDuplicates(input: Pick<ExpenseInput, "billNumber" | "paidTo" | "amountPaise" | "date" | "vendorId">, list: Expense[], excludeId?: string): DuplicateHit[] {
   const bill = input.billNumber.trim().toLowerCase();
   const to = input.paidTo.trim().toLowerCase();
   const out: DuplicateHit[] = [];
@@ -126,7 +127,8 @@ export function findDuplicates(input: Pick<ExpenseInput, "billNumber" | "paidTo"
     else if (
       to &&
       input.amountPaise !== null &&
-      e.paidTo.trim().toLowerCase() === to &&
+      // The same vendor (whatever the spelling), or the same typed name.
+      ((input.vendorId && e.vendorId === input.vendorId) || e.paidTo.trim().toLowerCase() === to) &&
       e.amountPaise === input.amountPaise &&
       input.date &&
       Math.abs(new Date(e.date).getTime() - new Date(input.date).getTime()) <= 86_400_000

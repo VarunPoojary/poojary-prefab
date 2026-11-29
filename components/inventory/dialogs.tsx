@@ -14,6 +14,7 @@ import { STORE, TXN_KIND, TXN_LABELS, balances, placeFromKey, placeKey, projectU
 import type { InventoryData, InventoryItem, InventoryTxn, ItemInput, ItemKind, Place, TxnLine, TxnType } from "@/lib/inventory/types";
 import { todayIso } from "@/lib/projects/rules";
 import { useList } from "@/lib/settings/hooks";
+import { VendorPicker, type PickedVendor } from "@/components/vendors/bits";
 import { issuesOf, LineEditor, type Labels } from "./bits";
 
 /* ---------- item ---------- */
@@ -146,6 +147,7 @@ export function TxnDialog({ start, data, L, onClose }: { start: TxnStart; data: 
   const [fromKey, setFromKey] = useState(start.from ? placeKey(start.from) : type === "move" || type === "write_off" ? "factory" : "");
   const [toKey, setToKey] = useState(start.to ? placeKey(start.to) : type === "add" ? "factory" : "");
   const [party, setParty] = useState("");
+  const [vendor, setVendor] = useState<PickedVendor>({ vendorId: null, name: "" });
   const [clientId, setClientId] = useState("");
   const [reference, setReference] = useState("");
   const [reason, setReason] = useState("");
@@ -179,6 +181,8 @@ export function TxnDialog({ start, data, L, onClose }: { start: TxnStart; data: 
   };
   const toSite = toKey.startsWith("site:");
 
+  // Purchases and returns to the vendor name a vendor from the Vendors list.
+  const vendorEntry = type === "purchase" || (type === "adjust" && reason === "returned_vendor");
   const submit = () => {
     const sale = type === "sale" && clientId ? clients?.items.find((c) => c.id === clientId) : undefined;
     const t = {
@@ -199,7 +203,8 @@ export function TxnDialog({ start, data, L, onClose }: { start: TxnStart; data: 
               : null
             : null,
       projectId: type === "issue" || type === "return" || (type === "purchase" && dest === "project") ? projectId || null : null,
-      party: sale ? sale.name : party,
+      party: sale ? sale.name : vendorEntry ? vendor.name : party,
+      vendorId: vendorEntry ? vendor.vendorId : null,
       clientId: sale ? sale.id : null,
       reference,
       reason,
@@ -263,7 +268,7 @@ export function TxnDialog({ start, data, L, onClose }: { start: TxnStart; data: 
             {type === "move" || type === "write_off" ? <Select label={type === "move" ? "From" : "Where they were"} value={fromKey} onChange={setFromKey} options={placeOptions(true)} /> : null}
             {type === "move" || type === "add" ? <Select label={type === "move" ? "To" : "Where they are"} value={toKey} onChange={setToKey} options={[{ value: "", label: "Choose…" }, ...placeOptions(false)]} /> : null}
             {type === "move" && toSite ? <TextField label="Expected back by (optional)" hint="Leave empty if there is no return date yet." type="date" value={expectedReturn} onChange={setExpectedReturn} /> : null}
-            {type === "purchase" ? <TextField label="Vendor" required value={party} onChange={setParty} placeholder="Supplier name" /> : null}
+            {type === "purchase" ? <VendorPicker label="Vendor" required value={vendor} onChange={setVendor} /> : null}
             {type === "sale" ? (
               <Select
                 label="Buyer"
@@ -274,6 +279,7 @@ export function TxnDialog({ start, data, L, onClose }: { start: TxnStart; data: 
             ) : null}
             {type === "sale" && !clientId ? <TextField label="Buyer name" required value={party} onChange={setParty} /> : null}
             {type === "adjust" || type === "write_off" ? reasonSelect : null}
+            {type === "adjust" && reason === "returned_vendor" ? <VendorPicker label="Returned to vendor" required value={vendor} onChange={setVendor} /> : null}
             {type !== "adjust" && type !== "write_off" ? (
               <TextField
                 label={type === "purchase" ? "Bill number" : type === "sale" ? "Invoice number" : "Challan / reference (optional)"}

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { VendorStore } from "@/lib/vendors/store";
 import { DEFAULT_ROLES, setRoleSource } from "@/lib/auth/roles";
 import { SessionStorageCrmRepository } from "@/lib/crm/session-repo";
 import { SessionStorageRepository } from "@/lib/data/session-repo";
@@ -29,7 +30,7 @@ function setup(seed = true) {
     getActor: async () => actor.current,
     latencyMs: 0,
   });
-  const repo = new LocalInventoryRepository({ storage: () => data, people, settings, projects, notifications, getActor: async () => actor.current, latencyMs: 0, seed });
+  const repo = new LocalInventoryRepository({ storage: () => data, people, settings, projects, notifications, vendors: new VendorStore(() => data), getActor: async () => actor.current, latencyMs: 0, seed });
   const projectId = async (name: string) => (await projects.list({ statuses: [] })).find((p) => p.name.includes(name))!.id;
   return { actor, repo, projects, notifications, projectId };
 }
@@ -43,6 +44,8 @@ const base = (o: Partial<TxnInput>): TxnInput => ({
   to: null,
   projectId: null,
   party: "",
+  // A demo vendor (JSW Steel Ltd.); purchases must name one from the Vendors list.
+  vendorId: "vn_seed_1",
   clientId: null,
   reference: "",
   reason: "",
@@ -68,7 +71,7 @@ describe("inventory ledger", () => {
     await repo.record(base({ type: "issue", lines: [{ itemId: panel.id, qty: 40 }], projectId: nagpur, reason: "Roofing" }));
     await repo.record(base({ type: "return", lines: [{ itemId: panel.id, qty: 5 }], projectId: nagpur }));
     await repo.record(base({ type: "sale", lines: [{ itemId: panel.id, qty: 10 }], party: "Walk-in buyer" }));
-    await repo.record(base({ lines: [{ itemId: steel.id, qty: 2 }], to: { kind: "site", projectId: nagpur }, party: "Site dealer" }));
+    await repo.record(base({ lines: [{ itemId: steel.id, qty: 2 }], to: { kind: "site", projectId: nagpur }, vendorId: "vn_seed_4", party: "typed text is replaced" }));
     const { txns } = await repo.data();
     const b = balances(txns);
     expect(storeQty(b, panel.id)).toBe(55);
@@ -81,7 +84,7 @@ describe("inventory ledger", () => {
     );
     const ev = await projects.events(nagpur, {});
     expect(ev.items.some((e) => e.text.startsWith("Material issued from the store: PUF panel × 40 Sheets"))).toBe(true);
-    expect(ev.items.some((e) => e.text.startsWith("Material bought for this project from Site dealer: MS pipe × 2 MT"))).toBe(true);
+    expect(ev.items.some((e) => e.text.startsWith("Material bought for this project from Mahalaxmi Steels: MS pipe × 2 MT"))).toBe(true);
   });
 
   it("refuses negative stock, missing details, future dates and closed projects", async () => {
@@ -90,7 +93,8 @@ describe("inventory ledger", () => {
     const nagpur = await projectId("Nagpur");
     const closed = await projectId("Agartala");
     await expect(repo.record(base({ type: "sale", lines: [{ itemId: panel.id, qty: 1 }], party: "X" }))).rejects.toThrow(/Not enough stock: PUF panel at the store has 0/);
-    await expect(repo.record(base({ lines: [{ itemId: panel.id, qty: 5 }], to: STORE }))).rejects.toThrow(/vendor/);
+    await expect(repo.record(base({ lines: [{ itemId: panel.id, qty: 5 }], to: STORE, vendorId: null }))).rejects.toThrow(/Choose the vendor/);
+    await expect(repo.record(base({ lines: [{ itemId: panel.id, qty: 5 }], to: STORE, vendorId: "vn_missing" }))).rejects.toThrow(/Choose the vendor/);
     await expect(repo.record(base({ type: "sale", lines: [{ itemId: panel.id, qty: 1 }] }))).rejects.toThrow(/buyer/);
     await expect(repo.record(base({ date: addDays(today, 1), lines: [{ itemId: panel.id, qty: 5 }], to: STORE, party: "V" }))).rejects.toThrow(/future/);
     await expect(repo.record(base({ type: "issue", lines: [{ itemId: panel.id, qty: 1 }], projectId: closed }))).rejects.toThrow(/completed or cancelled/);

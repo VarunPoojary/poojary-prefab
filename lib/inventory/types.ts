@@ -68,8 +68,10 @@ export interface InventoryTxn {
   to: Place | null;
   /** The project a purchase / issue / return / move is for. */
   projectId: string | null;
-  /** Vendor (purchase) or buyer (sale). */
+  /** Vendor (purchase, return to vendor) or buyer (sale), as it was named on the day. */
   party: string;
+  /** The vendor from the Vendors list (purchases and returns to vendor; older entries may have none). */
+  vendorId?: string | null;
   /** A sale to a CRM client. */
   clientId: string | null;
   /** Bill, invoice or challan number. */

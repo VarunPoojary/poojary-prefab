@@ -6,6 +6,7 @@ import { addDays, normaliseBudget, todayIso } from "@/lib/projects/rules";
 import type { Project, StageKey } from "@/lib/projects/types";
 import { LEGACY_BUDGET_GROUP, type BudgetGroup } from "@/lib/projects/config";
 import { categoryLabel, expenseStatusMeta, isCategory, paymentModeLabel } from "./config";
+import { SEED_VENDOR_IDS } from "@/lib/vendors/seed";
 import { casualLine, formatExpenseCode } from "./rules";
 import type { Expense, ExpenseChange, ExpensePaymentMode, ExpenseStatus } from "./types";
 
@@ -173,6 +174,7 @@ export function seedExpenses(o: { now: number; projects: Project[]; records: Att
       amountPaise,
       gstPaise,
       paidTo: s.paidTo,
+      vendorId: SEED_VENDOR_IDS[s.paidTo] ?? null,
       quantity: s.qty?.[0] ?? null,
       unit: s.qty?.[1] ?? "",
       stage: s.stage ?? null,

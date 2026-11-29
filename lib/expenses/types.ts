@@ -57,7 +57,10 @@ export interface Expense {
   amountPaise: Paise;
   /** GST part of the amount (paise), if there is a GST bill. */
   gstPaise: Paise | null;
+  /** Who was paid, as named on the bill (the vendor's name when one is linked). */
   paidTo: string;
+  /** The vendor from the Vendors list; null for one-off payees (and older entries). */
+  vendorId?: string | null;
   quantity: number | null;
   unit: string;
   stage: StageKey | null;
@@ -87,6 +90,8 @@ export interface ExpenseInput {
   amountPaise: Paise | null;
   gstPaise: Paise | null;
   paidTo: string;
+  /** Picked from the Vendors list (the name is then the vendor's); null / missing for a typed one-off payee. */
+  vendorId?: string | null;
   quantity: number | null;
   unit: string;
   stage: StageKey | "";
@@ -111,6 +116,7 @@ export interface ExpenseFilters {
   requestedBy?: string;
   stage?: StageKey | "";
   showDeleted?: boolean;
+  vendorId?: string;
 }
 
 export interface ExpenseTotals {

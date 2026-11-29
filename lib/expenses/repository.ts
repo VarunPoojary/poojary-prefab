@@ -54,7 +54,7 @@ export interface ExpenseRepository {
   edit(id: string, input: ExpenseInput, reason: string, payment?: ExpensePayment): Promise<Expense>;
   /** Admin. Soft delete with a reason; visible with "Show deleted". */
   remove(id: string, reason: string): Promise<Expense>;
-  duplicates(projectId: string, input: Pick<ExpenseInput, "billNumber" | "paidTo" | "amountPaise" | "date">, excludeId?: string): Promise<DuplicateHit[]>;
+  duplicates(projectId: string, input: Pick<ExpenseInput, "billNumber" | "paidTo" | "amountPaise" | "date" | "vendorId">, excludeId?: string): Promise<DuplicateHit[]>;
   /** The day's casual workers at the site with their daily rate, for a casual labour request. */
   casualFill(projectId: string, date: string): Promise<CasualFill>;
   /** Site days with casual workers but no casual labour expense (Admin / site managers). */

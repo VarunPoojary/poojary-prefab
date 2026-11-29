@@ -94,14 +94,14 @@ describe("navigation", () => {
   });
 
   it("shows Employees to admins only", () => {
-    expect(visibleNavItems({ role: "admin" }).map((i) => i.key)).toEqual(["overview", "enquiries", "clients", "quotations", "projects", "factory-dashboard", "site-dashboard", "design", "my-tasks", "attendance", "payroll", "expenses", "inventory", "employees", "settings"]);
-    expect(visibleNavItems({ role: "accountant" }).map((i) => i.key)).toEqual(["payroll", "expenses"]);
+    expect(visibleNavItems({ role: "admin" }).map((i) => i.key)).toEqual(["overview", "enquiries", "clients", "quotations", "projects", "factory-dashboard", "site-dashboard", "design", "my-tasks", "attendance", "payroll", "expenses", "inventory", "vendors", "employees", "settings"]);
+    expect(visibleNavItems({ role: "accountant" }).map((i) => i.key)).toEqual(["payroll", "expenses", "vendors"]);
     expect(homeFor({ role: "accountant" })).toBe("/payroll");
     expect(homeFor({ role: "staff" })).toBe("/quotations");
     expect(canAccessPath({ role: "accountant" }, "/employees/u_staff/payroll")).toBe(true);
     expect(canAccessPath({ role: "accountant" }, "/employees/u_staff/details")).toBe(false);
     expect(canAccessPath({ role: "accountant" }, "/quotations")).toBe(false);
-    expect(visibleNavItems({ role: "staff" }).map((i) => i.key)).toEqual(["enquiries", "clients", "quotations", "projects", "my-tasks"]);
+    expect(visibleNavItems({ role: "staff" }).map((i) => i.key)).toEqual(["enquiries", "clients", "quotations", "projects", "my-tasks", "vendors"]);
     expect(visibleNavItems({ role: "staff" }, { supervisor: true }).map((i) => i.key)).toContain("attendance");
     expect(visibleNavItems(null)).toEqual([]);
   });

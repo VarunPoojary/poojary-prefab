@@ -14,6 +14,7 @@ A web app for running Poojary Prefab Pvt. Ltd.: from the first client enquiry, t
 | Attendance | Attendance (+ project / employee tabs) | Admin, supervisors, site managers | Daily attendance at sites, factory and office; casual workers |
 | Expenses | Expenses (+ project tab) | Admin, Accountant, site managers | Request → accept → pay; budget vs actual |
 | Inventory | Inventory (+ project tab) | Admin, roles given this page (project tab: the team) | Company tools by place (factory, office, sites, repair) with return dates; material store: purchases, sales, issues to projects, returns; full timeline |
+| Vendors | Vendors | Admin, roles given this page (bank details and money: roles with *Expenses*); picking / quick-adding a vendor: also Inventory and Expenses roles | Every supplier once: categories, contacts, GSTIN / PAN, bank, credit days, rating, documents; purchase history, spend, unpaid and overdue bills, projects supplied; import of names typed in the past |
 | Payroll | Payroll (+ employee tab) | Admin, Accountant | Salary from attendance, advances, close month, settle all, salary slips |
 | Employees | Employees | Admin | Employee records, logins, salaries, documents |
 | Settings | Settings | Admin | Task templates, lists, attendance and payroll settings |
@@ -31,7 +32,8 @@ A web app for running Poojary Prefab Pvt. Ltd.: from the first client enquiry, t
 4. [Modules](#modules) – [Sign-in](#1-sign-in-navigation--my-account) · [Quotations](#2-quotation-maker) ·
    [CRM](#3-crm--clients--enquiries) · [Projects](#4-projects) · [Attendance](#5-attendance) ·
    [Expenses](#6-expenses) · [Payroll](#7-payroll) · [Employees](#8-employees) · [Settings](#9-settings) ·
-   [Notifications](#10-notifications-) · [Files](#11-files) · [Inventory](#12-inventory) · [Overview](#13-overview-owner-dashboard)
+   [Notifications](#10-notifications-) · [Files](#11-files) · [Inventory](#12-inventory) · [Overview](#13-overview-owner-dashboard) ·
+   [Vendors](#14-vendors)
 5. [Sanity test flows](#sanity-test-flows) – step-by-step test cases for every module
 6. [Architecture & data](#architecture--data)
 7. [Where to change things](#where-to-change-things)
@@ -122,7 +124,7 @@ What the demo data contains (dates are relative to today):
 
 **Custom roles.** Admins manage roles in **Settings → Roles and access**: add, rename or delete a role and tick the
 pages it can open (Company overview, Enquiries, Clients, Quotation Maker, Projects, Factory dashboard, Site dashboard,
-Design, My tasks, Attendance, Payroll, Expenses, Inventory). Give a
+Design, My tasks, Attendance, Payroll, Expenses, Inventory, Vendors). Give a
 person a role on their employee page → **Application login → Role**.
 
 - **Admin** is built in: every page, and the only role that manages Employees, Settings and roles. It can't be edited
@@ -386,7 +388,8 @@ All amounts are exact to the paisa (stored in paise, never floating point).
   no., requested by); filters (work stage, status, requested by, project stage, dates, *Show deleted* for admins);
   totals (Accepted, Paid, Pending, Rejected, Spend). Tap a row for all fields, the bill, the history and the actions.
 - **Expense fields:** date (up to 7 days ahead), **work stage** (Design, Factory work, Transportation, Site work,
-  Labour – the budget line it counts against), description, amount incl. GST, GST part, paid to, quantity + unit,
+  Labour – the budget line it counts against), description, amount incl. GST, GST part, **paid to** (search the
+  [Vendors](#14-vendors) list or *+ Add new vendor*, or type a one-off payee such as "Casual workers (cash)"), quantity + unit,
   project stage, bill photo / PDF (optional), bill number; payment mode, date and reference (optional) when paid.
   Codes `EXP-<year>-<nnnn>`.
 - **Flow:** site managers **request** (Requested; admins notified; they can't edit or withdraw). Admins add directly
@@ -396,7 +399,8 @@ All amounts are exact to the paisa (stored in paise, never floating point).
   notified when it is accepted, paid or rejected.
 - **Budget vs actual** (admins): per work stage – budget, spent, remaining, % used, red when over. 📊 alerts at 80 %
   and 100 % of a stage's budget.
-- **Duplicate warning** (doesn't block): same bill number, or same paid to + amount within a day.
+- **Duplicate warning** (doesn't block): same bill number, or same paid to (or the same vendor, whatever the
+  spelling) + amount within a day.
 - **Casual labour:** *Fill from attendance* lists the day's casual workers at the site with their daily rate
   (present = full, half day = half), editable; one request per site day. A strip lists site days with casual workers
   but no labour expense yet; each opens a pre-filled request.
@@ -540,8 +544,11 @@ profile, 1400 px) because they are drawn into the PDF.
 - **Variable** – material that is bought, then sold or used: PUF panels, cement boards, steel, electrical fittings,
   screws, primer. There is **one store** (the factory).
   - **Purchase**: date, *Into store* or *Straight to a project* (it is then counted as used by that project and does not
-    enter the store), vendor, bill number, bill photo / PDF, purpose, several item lines; *New item* adds a material
-    on the spot.
+    enter the store), **vendor** (required: search the [Vendors](#14-vendors) list or *+ Add new vendor* without
+    leaving the purchase), bill number, bill photo / PDF, purpose, several item lines; *New item* adds a material on
+    the spot. Timeline rows link the vendor's name to its page.
+  - **Adjust stock** with the reason *Returned to vendor* asks which vendor it went back to (shown on the vendor's
+    purchase history).
   - **Sell**: buyer (a CRM client or any name), invoice number, reason, item lines; each line shows what the store
     has, and the sale is refused if there isn't enough.
   - **Issue to project** (store → site, used there), **Return to store** (leftovers back from a site) and **Adjust
@@ -605,6 +612,38 @@ block links into the module where you act. Calculations are pure and unit-tested
 - **Company overview (no money)** – give a role the *Company overview* page (e.g. a general manager): the same page
   without any ₹ figure, payroll or expenses; orders show as counts. Links to pages the role can't open are shown as
   plain text.
+
+### 14. Vendors
+
+`/vendors` – suppliers, transporters, crane owners, contractors and consultants, each once (`VN-0001`), so purchases
+and expenses add up per vendor instead of per spelling.
+
+- **List:** *Add vendor*; search (name, code, contact, phone, GSTIN, city, what they supply); filters – category, city,
+  rating (4★ and up…), active / inactive / all. Columns: vendor with categories, primary contact and phone, city,
+  supplies, rating, last purchase, and – for people who pay vendors – **spent this financial year** and **unpaid**
+  (overdue in red). Row ⋮: Open, Edit, Mark inactive / active, Delete (only while nothing is linked to it).
+- **Add / edit** (full page): name, **categories** (Settings → Lists → *Vendor categories*), what they supply, contact
+  persons (sales / accounts / owner, one primary), address, city, state, **GSTIN**, **PAN** (checked against the
+  GSTIN), **credit days**, **bank details** (account name, bank, account number, IFSC – validated), **rating** 1–5 with
+  a reason, notes. A possible duplicate (same GSTIN or phone, or a similar name) is shown while typing; the same GSTIN
+  twice is refused.
+- **Vendor page:** tiles (purchases, expenses, spent this FY, unpaid bills with the overdue part); contacts, details,
+  bank, **documents** (GST certificate, PAN card, cancelled cheque, MSME certificate, rate contract – compressed like
+  every upload); **purchase history** (inventory purchases and returns to the vendor), **expenses** paid to them with
+  each accepted bill's due date (bill date + credit days; overdue in red), and **projects supplied** with the spend on
+  each.
+- **Picking a vendor:** Inventory *Purchase* and *Returned to vendor* need one; Expenses *Paid to* can be a vendor or a
+  typed one-off payee. *+ Add new vendor* (name, categories, mobile, GSTIN, city) works from inside those dialogs for
+  anyone who can record purchases or expenses. Inactive vendors aren't offered. Each purchase / expense keeps the name
+  it was entered with.
+- **Who sees what:** the Vendors page – Admin and roles given *Vendors* (new setups: Staff and Accountant too; on an
+  existing setup add *Vendors* to those roles in Settings → Roles). PAN,
+  bank details, spend and unpaid figures – only Admin and roles with *Expenses* (the people who pay); for everyone
+  else they are left out of the data, not just hidden.
+- **Import from past entries** (Admin): lists the names typed as the vendor of purchases and as *Paid to* of expenses
+  that aren't linked yet (casual labour left out), groups similar spellings ("JSW Steel Ltd." / "JSW steel"), proposes
+  the existing vendor they match, or a new one (category *Other*; editable name). Untick people and one-off payees;
+  *Import* creates the vendors and links those entries.
 
 ---
 
@@ -825,6 +864,13 @@ in as, the steps and the expected result (✅). To switch user: avatar → **Log
 | K29a | Admin | Upload a PDF report with photos (e.g. a site report exported from Word with phone photos) | "Compressing image 1 of n…", then a smaller size; the PDF opens with the same pages, its text can still be selected / searched and the photos look the same at normal zoom |
 | K30 | Admin | Employees → Vaishali → Documents → upload a 12 MB photo of an ID | Accepted ("Compressed 12 MB → …"); before, it was refused for being over 10 MB |
 | K31 | Admin (Chrome / Android) | Upload an iPhone `.HEIC` photo to progress photos | Converted to JPEG (thumbnail shows); the HEIC decoder is downloaded only at that moment |
+| K32 | Admin | ☰ → *Vendors* | 8 demo vendors (JSW Steel, Tata BlueScope, Lloyd, Mahalaxmi, Sai Krupa Cranes, VRL, Shree Structural, Unbrako); JSW shows spend this FY and an overdue unpaid bill (Talegaon steel) |
+| K33 | Admin | *Import from past entries* | Names like Jindal Steel, SAIL, Shree Building Materials, Tata BlueScope dealer, Raju Mukadam listed as *New vendor*; untick Raju Mukadam → *Import* → "n vendors added, n past entries linked"; they now appear on the list with their expenses / purchases |
+| K34 | Admin | *Add vendor* → name "JSW Steels", GSTIN of JSW Steel Ltd. | "May already be on the list: JSW Steel Ltd. · same GSTIN"; saving refuses the same GSTIN; with another GSTIN, PAN, bank (IFSC HDFC0001234) and 4★ it saves |
+| K35 | Admin | Inventory → *Purchase* → Vendor: type "lloyd" → pick; then type "Om Sai Hardware" → *+ Add … as a new vendor* → category, mobile → *Add vendor* → save the purchase | The new vendor is selected straight away; the purchase is saved and its row links "from Om Sai Hardware"; the vendor's page shows it under Purchase history |
+| K36 | Admin | Inventory → *Adjust stock* → reason *Returned to vendor*, −2 screws, no vendor → save | "Choose the vendor the material went back to."; with a vendor it saves and shows on the vendor's history as *Returned to vendor* |
+| K37 | Admin | Nagpur → Expenses → *+ Add expense* → Paid to: type "Tea stall" → *Use "Tea stall" as a one-off payee*; *Change* → pick Sai Krupa Cranes; save as Accepted | Both work; Sai Krupa's page lists the expense with its due date (7 days credit) and adds it to Unpaid |
+| K38 | Admin, then Priya | Settings → Roles → give *Staff* the *Vendors* page → sign in as Priya → Vendors and a vendor page | No ₹ figures, no Spent / Unpaid columns, no PAN or bank details, no Import button; Add vendor works |
 
 ### L. Phone checks (narrow window ≈ 390 px or a real phone)
 
@@ -949,6 +995,11 @@ Suggested tables: `quotations`, `clients`, `client_contacts`, `enquiries`, `enqu
 | Overview figures, periods (financial year), attention rules, billing-lag threshold | `lib/overview/build.ts`, `lib/overview/periods.ts` |
 | Overview screen and its charts | `components/overview/` (page, sections, charts) |
 | Monthly targets | Settings → Targets (`settings.targets`) |
+| Vendor rules (codes, PAN / IFSC / GSTIN checks, duplicates, due dates, grouping of past names) | `lib/vendors/rules.ts` |
+| Who can see / edit vendors, bank details and money; vendor figures and import | `lib/vendors/local-repo.ts` |
+| Vendor screens and the vendor picker used by Inventory and Expenses | `components/vendors/` (`bits.tsx` has `VendorPicker`) |
+| Vendor categories and document types (defaults) | `DEFAULT_LISTS` in `lib/projects/config.ts` (edit in Settings → Lists) |
+| Demo vendors (and which demo purchases / expenses are linked) | `lib/vendors/seed.ts` |
 | Factory dashboard task list (order, flags, due-soon days) and its screen | `buildFactoryTaskList` in `lib/dashboards/factory.ts`, `components/dashboards/FactoryTasks.tsx` |
 | What the Factory dashboard role may change on a project | `factoryOnly`, `setFactoryTask` in `lib/projects/local-repo.ts` |
 | Inventory categories, units and reasons (defaults) | `DEFAULT_LISTS` in `lib/projects/config.ts` (edit in Settings → Lists) |
