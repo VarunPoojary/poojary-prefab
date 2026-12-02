@@ -80,6 +80,8 @@ export interface Employee {
   gender: Gender | "";
   bloodGroup: BloodGroup | "";
   address: string;
+  /** UPI ID for expense payouts (name@bank); empty / missing when not given. */
+  upiId?: string;
   designation: string;
   department: string;
   employmentType: EmploymentType;
@@ -104,6 +106,7 @@ export interface EmployeeInput {
   gender: Gender | "";
   bloodGroup: BloodGroup | "";
   address: string;
+  upiId?: string;
   designation: string;
   department: string;
   employmentType: EmploymentType | "";

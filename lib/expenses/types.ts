@@ -75,6 +75,13 @@ export interface Expense {
   deletedFrom: ExpenseStatus | null;
   requestedBy: string;
   requestedAt: string;
+  /**
+   * UPI ID the money goes to. Stored only when typed on the expense (or recorded at payment); otherwise the
+   * repository fills in the requester's UPI ID from Employees while the expense is unpaid.
+   */
+  payeeUpi?: string;
+  /** Set when `payeeUpi` comes from the requester's employee profile rather than the expense itself. */
+  payeeUpiFromProfile?: boolean;
   /** Casual labour request for one site day. */
   casual: { date: string; lines: CasualLine[] } | null;
   history: ExpenseChange[];
@@ -98,6 +105,8 @@ export interface ExpenseInput {
   bill: PhotoRef | null;
   billNumber: string;
   casual?: { date: string; lines: CasualLine[] } | null;
+  /** UPI ID to pay; missing = keep the current one (edit) or use the requester's saved UPI ID (request). */
+  payeeUpi?: string;
 }
 
 /** Admin adding directly as Accepted or Paid. */
@@ -152,6 +161,8 @@ export interface ProjectExpenseAccess {
   canRequest: boolean;
   isAdmin: boolean;
   canPay: boolean;
+  /** The signed-in user's saved UPI ID (Employees), to fill in on a request. */
+  myUpiId?: string;
 }
 
 export interface DuplicateHit {

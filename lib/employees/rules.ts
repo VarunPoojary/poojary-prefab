@@ -1,4 +1,5 @@
 import { normalizePhone } from "@/lib/crm/rules";
+import { isValidUpiId } from "@/lib/expenses/upi";
 import { MIN_AGE_YEARS, PASSWORD_MIN_LENGTH } from "./config";
 import type { Employee, EmployeeInput, Login, NewSalary, SalaryEntry } from "./types";
 
@@ -29,6 +30,7 @@ export function validateEmployee(e: EmployeeInput, now = Date.now()): Record<str
   if (!e.employmentType) errors.employmentType = "Employment type is required.";
   if (!e.dateOfJoining) errors.dateOfJoining = "Date of joining is required.";
   else if (e.dob && e.dateOfJoining <= e.dob) errors.dateOfJoining = "Date of joining must be after the date of birth.";
+  if (e.upiId?.trim() && !isValidUpiId(e.upiId)) errors.upiId = "Enter a valid UPI ID, like name@okhdfcbank.";
   if (e.emergencyContact.phone.trim() && !normalizePhone(e.emergencyContact.phone))
     errors.emergencyPhone = "Enter a valid 10-digit mobile number for the emergency contact.";
   return errors;

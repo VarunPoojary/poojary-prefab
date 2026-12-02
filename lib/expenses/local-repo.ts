@@ -17,6 +17,7 @@ import { CASUAL_LABOUR_CATEGORY, EXPENSE_CATEGORIES, categoryLabel, expenseStatu
 import type { ExpensePageAccess, ExpenseRepository } from "./repository";
 import { alertsCrossed, budgetVsActual, casualLine, expenseTotals, findDuplicates, formatExpenseCode, matchesFilters, paymentIssues, showPaise, spendByGroup, validateExpense } from "./rules";
 import { seedExpenses } from "./seed";
+import { isValidUpiId } from "./upi";
 import { sameTypedName } from "@/lib/vendors/rules";
 import type { VendorStore } from "@/lib/vendors/store";
 import {
@@ -155,12 +156,16 @@ export class LocalExpenseRepository implements ExpenseRepository {
       canView: isAdmin || manager,
       canRequest: isAdmin || (manager && (p.status === "active" || p.status === "on_hold")),
       canPay: roleHasPage(a.role, "expenses"),
+      myUpiId: this.upiOf(a.id),
     };
   }
   private viewProject(projectId: string, a: Actor) {
     const p = this.project(projectId);
     if (!this.accessFor(p, a).canView) throw new ProjectForbiddenError("Only the project's site managers and admins can see its expenses.");
     return p;
+  }
+  private upiOf(id: string) {
+    return this.o.people.employees().find((e) => e.id === id)?.upiId?.trim() ?? "";
   }
   private name(id: string) {
     return this.o.people.employees().find((e) => e.id === id)?.fullName ?? id;
@@ -248,7 +253,22 @@ export class LocalExpenseRepository implements ExpenseRepository {
     const items = this.all()
       .filter((e) => matchesFilters(e, f, (id) => names.get(id) ?? ""))
       .sort((x, y) => y.date.localeCompare(x.date) || y.requestedAt.localeCompare(x.requestedAt));
-    return { items: clone(items), totals: expenseTotals(items) };
+    return { items: items.map((e) => this.view(e)), totals: expenseTotals(items) };
+  }
+
+  /** A copy for the UI: an unpaid expense with no UPI ID of its own uses the requester's UPI ID from Employees. */
+  private view(e: Expense): Expense {
+    const out = clone(e);
+    const open = e.status === "requested" || e.status === "accepted";
+    if (!out.payeeUpi && open) {
+      const fromProfile = this.upiOf(e.requestedBy);
+      if (fromProfile) Object.assign(out, { payeeUpi: fromProfile, payeeUpiFromProfile: true });
+    }
+    return out;
+  }
+  /** Typing the requester's own saved UPI ID is the same as leaving it to the profile. */
+  private ownUpi(upi: string, requestedBy: string) {
+    return upi && upi === this.upiOf(requestedBy) ? "" : upi;
   }
 
   async get(id: string) {
@@ -256,7 +276,7 @@ export class LocalExpenseRepository implements ExpenseRepository {
     const e = this.find(this.all(), id);
     if (!roleHasPage(a.role, "expenses")) this.viewProject(e.projectId, a);
     if (e.status === "deleted" && a.role !== "admin") throw new CrmNotFoundError("Expense", id);
-    return clone(e);
+    return this.view(e);
   }
 
   async budget(projectId: string) {
@@ -341,8 +361,11 @@ export class LocalExpenseRepository implements ExpenseRepository {
       input = { ...input, paidTo: v.name };
     }
     const issues = validateExpense(input, { today: this.today(), categories: EXPENSE_CATEGORIES });
+    const payeeUpi = (input.payeeUpi ?? cur?.payeeUpi ?? "").trim();
+    if (payeeUpi && !isValidUpiId(payeeUpi)) issues.push("Enter a valid UPI ID to pay, like name@okhdfcbank.");
     if (issues.length) throw new ValidationError(issues);
     return {
+      payeeUpi,
       date: input.date,
       category: input.category,
       group: input.category as BudgetGroup,
@@ -367,6 +390,8 @@ export class LocalExpenseRepository implements ExpenseRepository {
     if (!acc.canRequest) throw new ProjectForbiddenError(acc.canView ? "This project is closed; expenses can't be requested." : "Only the project's site managers and admins can request expenses.");
     if (as.status !== "requested" && !acc.isAdmin) throw new ProjectForbiddenError("Only admins can add an expense as Accepted or Paid.");
     const fields = this.clean(input, p);
+    // Paid to the requester: with no UPI ID typed here, their profile's UPI ID is used when paying.
+    fields.payeeUpi = this.ownUpi(fields.payeeUpi ?? "", a.id);
     const list = this.all();
     if (fields.casual) {
       const dup = this.casualExpenseFor(list, projectId, fields.casual.date);
@@ -418,7 +443,7 @@ export class LocalExpenseRepository implements ExpenseRepository {
         })),
       );
     } else this.budgetAlerts(projectId, list, next);
-    return clone(e);
+    return this.view(e);
   }
 
   /** Applies a change to several expenses at once; each one must be allowed. */
@@ -459,11 +484,30 @@ export class LocalExpenseRepository implements ExpenseRepository {
       const ok = e.status === "accepted" || (e.status === "requested" && a.role === "admin");
       if (!ok) throw new ExpenseTransitionError(`${e.code} is ${expenseStatusMeta(e.status).label.toLowerCase()}; ${a.role === "admin" ? "only requested or accepted" : "only accepted"} expenses can be paid.`);
       const from = e.status;
+      // Keep the UPI ID actually paid to, even if the employee's profile changes later.
+      if (pay.mode === "upi" && !e.payeeUpi) e.payeeUpi = this.upiOf(e.requestedBy);
       e.status = "paid";
       e.payment = pay;
       e.history.push({ at: this.iso(), by: a.id, action: "paid", ...(from === "requested" ? { changes: { Status: ["Requested", "Paid"] } } : {}) });
       return { text: `Expense ${e.code} paid: ${formatPaise(e.amountPaise)} by ${paymentModeLabel(pay.mode)}${pay.reference ? `, ref. ${pay.reference}` : ""}`, notify: "paid" };
     });
+  }
+
+  async setPayeeUpi(id: string, upiId: string) {
+    const a = await this.actor();
+    const upi = upiId.trim();
+    if (!isValidUpiId(upi)) throw new ValidationError(["Enter a valid UPI ID, like name@okhdfcbank."]);
+    const list = this.all();
+    const e = this.find(list, id);
+    const ok = (a.role === "admin" && (e.status === "requested" || e.status === "accepted")) || (roleHasPage(a.role, "expenses") && e.status === "accepted");
+    if (!ok) throw new ProjectForbiddenError("You can't change who this expense is paid to.");
+    const shown = this.view(e).payeeUpi ?? "";
+    if (shown === upi) return this.view(e);
+    e.history.push({ at: this.iso(), by: a.id, action: "edited", changes: { "Pay to UPI": [shown || "–", upi] } });
+    e.payeeUpi = this.ownUpi(upi, e.requestedBy);
+    e.updatedAt = this.iso();
+    this.save(list);
+    return this.view(e);
   }
 
   async reject(id: string, reason: string) {
@@ -489,6 +533,7 @@ export class LocalExpenseRepository implements ExpenseRepository {
     if (e.status === "deleted" || e.status === "rejected") throw new ExpenseTransitionError(`${e.code} is ${expenseStatusMeta(e.status).label.toLowerCase()} and can't be edited.`);
     const p = this.project(e.projectId);
     const f = this.clean({ ...input, casual: input.casual === undefined ? e.casual : input.casual }, p, e);
+    f.payeeUpi = this.ownUpi(f.payeeUpi ?? "", e.requestedBy);
     if (f.casual) {
       const dup = this.casualExpenseFor(list, e.projectId, f.casual.date, e.id);
       if (dup) throw new ValidationError([`Casual labour for ${f.casual.date} is already requested (${dup.code}).`]);
@@ -508,6 +553,7 @@ export class LocalExpenseRepository implements ExpenseRepository {
     cmp("Quantity", e.quantity === null ? "" : `${e.quantity} ${e.unit}`, f.quantity === null ? "" : `${f.quantity} ${f.unit}`);
     cmp("Project stage", stageLabel(e.stage), stageLabel(f.stage));
     cmp("Bill number", e.billNumber, f.billNumber);
+    cmp("Pay to UPI", e.payeeUpi ?? "", f.payeeUpi ?? "");
     cmp("Bill", e.bill?.name ?? "", f.bill?.name ?? "");
     let pay = e.payment;
     if (e.status === "paid" && payment) {
@@ -516,7 +562,7 @@ export class LocalExpenseRepository implements ExpenseRepository {
       pay = { ...payment, reference: payment.reference.trim() };
       cmp("Payment", e.payment ? `${paymentModeLabel(e.payment.mode)} ${e.payment.reference} ${e.payment.date}`.trim() : "", `${paymentModeLabel(pay.mode)} ${pay.reference} ${pay.date}`.trim());
     }
-    if (!Object.keys(changes).length) return clone(e);
+    if (!Object.keys(changes).length) return this.view(e);
     const money = "Amount" in changes || "Work stage" in changes;
     if (isSpend(e.status) && money && !reason.trim()) throw new ValidationError(["Enter the reason for changing the amount or work stage of an accepted / paid expense."]);
     Object.assign(e, f, { payment: pay, updatedAt: this.iso() });
@@ -528,7 +574,7 @@ export class LocalExpenseRepository implements ExpenseRepository {
       .join(", ");
     this.events(a.id, [{ e, text: `Expense ${e.code} edited: ${summary || "bill changed"}${reason.trim() ? `, reason: ${reason.trim()}` : ""}` }]);
     this.budgetAlerts(e.projectId, before, list);
-    return clone(e);
+    return this.view(e);
   }
 
   async remove(id: string, reason: string) {

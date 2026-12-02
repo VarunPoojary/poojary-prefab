@@ -22,7 +22,7 @@ import { DocumentsEditor, PendingDocuments } from "./Documents";
 type TabKey = "basic" | "job" | "salary" | "emergency" | "documents";
 
 const TABS: { key: TabKey; label: string; fields: string[] }[] = [
-  { key: "basic", label: "Basic details", fields: ["fullName", "mobile", "dob", "gender", "bloodGroup", "address"] },
+  { key: "basic", label: "Basic details", fields: ["fullName", "mobile", "dob", "gender", "bloodGroup", "address", "upiId"] },
   { key: "job", label: "Job details", fields: ["designation", "department", "employmentType", "dateOfJoining"] },
   { key: "salary", label: "Salary", fields: ["payType", "amount", "effectiveFrom"] },
   { key: "emergency", label: "Emergency contact", fields: ["emergencyPhone"] },
@@ -36,6 +36,7 @@ const emptyInput = (): EmployeeInput => ({
   gender: "",
   bloodGroup: "",
   address: "",
+  upiId: "",
   designation: "",
   department: "",
   employmentType: "",
@@ -50,6 +51,7 @@ const toInput = (e: Employee): EmployeeInput => ({
   gender: e.gender,
   bloodGroup: e.bloodGroup,
   address: e.address,
+  upiId: e.upiId ?? "",
   designation: e.designation,
   department: e.department,
   employmentType: e.employmentType,
@@ -275,6 +277,10 @@ function EmployeeForm({ employee }: { employee?: Employee }) {
                 options={[{ value: "", label: "Not specified" }, ...BLOOD_GROUPS]}
               />
               <TextArea className="sm:col-span-2" label="Address" rows={3} value={f.address} onChange={(v) => set({ address: v })} />
+              <div>
+                <TextField label="UPI ID (for expense payouts)" value={f.upiId ?? ""} onChange={(v) => set({ upiId: v })} placeholder="name@okhdfcbank" />
+                <Err msg={errors.upiId} />
+              </div>
             </div>
           </Card>
         ) : null}

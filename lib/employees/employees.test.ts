@@ -39,6 +39,10 @@ describe("employee rules", () => {
     expect(validateEmployee(input({ dateOfJoining: "1989-01-01" }), NOW).dateOfJoining).toBeDefined();
     expect(validateEmployee(input({ mobile: "123" }), NOW).mobile).toBeDefined();
     expect(validateEmployee(input({ emergencyContact: { name: "A", relation: "B", phone: "12" } }), NOW).emergencyPhone).toBeDefined();
+    // UPI ID for expense payouts: optional, but must look like name@bank.
+    expect(validateEmployee(input({ upiId: "" }), NOW).upiId).toBeUndefined();
+    expect(validateEmployee(input({ upiId: "rahul.j@okaxis" }), NOW).upiId).toBeUndefined();
+    expect(validateEmployee(input({ upiId: "rahul" }), NOW).upiId).toMatch(/valid UPI ID/);
     expect(validateSalary({ ...salary, amount: 0 }).amount).toBeDefined();
     expect(validateLeaving("2026-10-01", "resigned", "", "2026-11-01")).toHaveLength(1);
     expect(validateLeaving("2026-11-20", "other", " ", "2026-11-01")).toHaveLength(1);

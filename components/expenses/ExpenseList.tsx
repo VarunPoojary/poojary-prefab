@@ -11,7 +11,8 @@ import { useExpenseCategories, useExpenseMutation } from "@/lib/expenses/hooks";
 import type { Expense } from "@/lib/expenses/types";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { stageMeta } from "@/lib/projects/config";
-import { ExpenseBadge, PayDialog, ReasonDialog, rupee } from "./bits";
+import { ExpenseBadge, PayDialog, ReasonDialog, UpiPayDialog, rupee } from "./bits";
+import { todayIso } from "@/lib/projects/rules";
 
 export interface ExpenseRights {
   isAdmin: boolean;
@@ -33,7 +34,8 @@ export function ExpenseDetail({ e, rights, onEdit }: { e: Expense; rights: Expen
   const toast = useToast();
   const userName = useUserName();
   const cats = useExpenseCategories();
-  const [dialog, setDialog] = useState<"pay" | "reject" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"upi" | "pay" | "upi-paid" | "reject" | "delete" | null>(null);
+  const saveUpi = useExpenseMutation((upi: string) => expenseRepo.setPayeeUpi(e.id, upi));
   const accept = useExpenseMutation(() => expenseRepo.accept([e.id]));
   const pay = useExpenseMutation((p: Parameters<typeof expenseRepo.pay>[1]) => expenseRepo.pay([e.id], p));
   const reject = useExpenseMutation((r: string) => expenseRepo.reject(e.id, r));
@@ -56,6 +58,7 @@ export function ExpenseDetail({ e, rights, onEdit }: { e: Expense; rights: Expen
           {row("Work stage", cats.label(e.category))}
           {row("Project stage", e.stage ? stageMeta(e.stage).label : "")}
           {row("Paid to", e.paidTo)}
+          {row("Pay to UPI", e.payeeUpi ?? "")}
           {row("Quantity", e.quantity !== null ? `${e.quantity} ${e.unit}` : "")}
           {row("Amount", <b>{rupee(e.amountPaise)}</b>)}
           {row("GST included", e.gstPaise !== null ? rupee(e.gstPaise) : "")}
@@ -108,8 +111,13 @@ export function ExpenseDetail({ e, rights, onEdit }: { e: Expense; rights: Expen
             Accept
           </Button>
         ) : null}
+        {canPay && e.status === "accepted" ? (
+          <Button size="sm" variant="primary" onClick={() => setDialog("upi")}>
+            Pay now
+          </Button>
+        ) : null}
         {canPay ? (
-          <Button size="sm" variant={rights.isAdmin && e.status === "requested" ? "secondary" : "primary"} onClick={() => setDialog("pay")}>
+          <Button size="sm" variant={(rights.isAdmin && e.status === "requested") || e.status === "accepted" ? "secondary" : "primary"} onClick={() => setDialog("pay")}>
             Mark paid
           </Button>
         ) : null}
@@ -130,6 +138,19 @@ export function ExpenseDetail({ e, rights, onEdit }: { e: Expense; rights: Expen
         ) : null}
       </div>
       {dialog === "pay" ? <PayDialog count={1} totalPaise={e.amountPaise} onPay={(p) => pay.mutateAsync(p).then(() => toast(`${e.code} marked paid`))} onClose={() => setDialog(null)} /> : null}
+      {dialog === "upi" ? (
+        <UpiPayDialog e={e} payeeName={userName(e.requestedBy)} onSaveUpi={(upi) => saveUpi.mutateAsync(upi)} onPaid={() => setDialog("upi-paid")} onClose={() => setDialog(null)} />
+      ) : null}
+      {dialog === "upi-paid" ? (
+        <PayDialog
+          count={1}
+          totalPaise={e.amountPaise}
+          initial={{ mode: "upi", reference: "", date: todayIso() }}
+          note={`Paid by UPI to ${e.payeeUpi ?? ""}. Paste the UPI reference (UTR) from the payment app if you have it.`}
+          onPay={(p) => pay.mutateAsync(p).then(() => toast(`${e.code} marked paid`))}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
       {dialog === "reject" ? (
         <ReasonDialog title={`Reject ${e.code}`} message="The requester is notified with the reason." confirm="Reject" onConfirm={(r) => reject.mutateAsync(r).then(() => toast(`${e.code} rejected`))} onClose={() => setDialog(null)} />
       ) : null}

@@ -13,7 +13,7 @@ A web app for running Poojary Prefab Pvt. Ltd.: from the first client enquiry, t
 | Dashboards | Factory dashboard, Site dashboard | Admin, roles given these pages | All projects' factory work by priority, and every factory task to update from one list; every site's progress, delays, crews and daily updates (no money) |
 | Design | Design | Admin, roles given this page | Drawing team: every open project, its missing documents, and uploads of drawings and other documents (no money) |
 | Attendance | Attendance (+ project / employee tabs) | Admin, supervisors, site managers | Daily attendance at sites, factory and office; casual workers |
-| Expenses | Expenses (+ project tab) | Admin, Accountant, site managers | Request → accept → pay; budget vs actual |
+| Expenses | Expenses (+ project tab) | Admin, Accountant, site managers | Request → accept → pay (UPI *Pay now*: app link on phones, QR code on computers); budget vs actual |
 | Inventory | Inventory (+ project tab) | Admin, roles given this page (project tab: the team) | Company tools by place (factory, office, sites, repair) with return dates; material store: purchases, sales, issues to projects, returns; full timeline |
 | Vendors | Vendors | Admin, roles given this page (bank details and money: roles with *Expenses*); picking / quick-adding a vendor: also Inventory and Expenses roles | Every supplier once: categories, contacts, GSTIN / PAN, bank, credit days, rating, documents; purchase history, spend, unpaid and overdue bills, projects supplied; import of names typed in the past |
 | Payroll | Payroll (+ employee tab) | Admin, Accountant | Salary from attendance, advances, close month, settle all, salary slips |
@@ -45,7 +45,7 @@ A web app for running Poojary Prefab Pvt. Ltd.: from the first client enquiry, t
 ## Run it
 
 ```bash
-npm install
+npm install --legacy-peer-deps   # vitest 5 and @types/node 20 disagree on a peer range
 npm run dev          # http://localhost:3000
 ```
 
@@ -410,13 +410,25 @@ All amounts are exact to the paisa (stored in paise, never floating point).
 - **Expense fields:** date (up to 7 days ahead), **work stage** (Design, Factory work, Transportation, Site work,
   Labour – the budget line it counts against), description, amount incl. GST, GST part, **paid to** (search the
   [Vendors](#14-vendors) list or *+ Add new vendor*, or type a one-off payee such as "Casual workers (cash)"), quantity + unit,
-  project stage, bill photo / PDF (optional), bill number; payment mode, date and reference (optional) when paid.
-  Codes `EXP-<year>-<nnnn>`.
+  project stage, bill photo / PDF (optional), bill number, **pay to UPI ID** (optional, see below); payment mode, date
+  and reference (optional) when paid. Codes `EXP-<year>-<nnnn>`.
 - **Flow:** site managers **request** (Requested; admins notified; they can't edit or withdraw). Admins add directly
   as Requested / Accepted / Paid, **accept**, **mark paid**, **reject** (reason), **edit** (reason when the amount or
   work stage of an accepted / paid expense changes) and **delete** (soft, reason; visible with *Show deleted*).
   Only **Accepted + Paid** count as spend. Every step is a timeline entry (Admins + site managers); the requester is
   notified when it is accepted, paid or rejected.
+- **Pay now (UPI):** the money goes to the **requester** (the site manager), who then pays the vendor. On an Accepted
+  expense, admins and roles with *Expenses* get **Pay now** next to *Mark paid*:
+  - **UPI ID used:** the one typed on the expense (the request form's *Pay me at (UPI ID)* or the admin's edit), else
+    the requester's **UPI ID from Employees** at the time of paying (so saving it on the profile later also covers
+    older requests). Only when neither exists does Pay now ask for one; it is then saved on that expense.
+  - **Phone:** a button opens GPay / PhonePe / Paytm (standard `upi://pay` link) with payee, amount and note
+    (`EXP-… description`) filled in. **Computer:** the same link as a **QR code** to scan with the phone; phones can
+    also show the QR. *Copy* buttons for the UPI ID and amount as a fallback.
+  - Back in the app, **I've paid – mark as paid** opens *Mark paid* with mode UPI; paste the UTR (optional). The UPI
+    ID paid to is kept on the expense even if the profile changes later.
+  - UPI apps sometimes decline a pre-filled payment to a personal (non-merchant) UPI ID; scanning the QR usually
+    works, otherwise pay by hand with the copied UPI ID and amount.
 - **Budget vs actual** (admins): per work stage – budget, spent, remaining, % used, red when over. 📊 alerts at 80 %
   and 100 % of a stage's budget.
 - **Duplicate warning** (doesn't block): same bill number, or same paid to (or the same vendor, whatever the
@@ -468,8 +480,9 @@ Admin only (the Accountant sees just the Payroll tab).
 - **List** (`/employees`): search, filters (department, designation, employment type, status, has login), sorting,
   **Export CSV** (never includes salary); ⋮ View, Edit, Manage login, Deactivate / Reactivate.
 - **Add / Edit:** tabs Basic · Job · Salary · Emergency contact · Documents (red dot on tabs with errors). Codes
-  `EMP-0001…`, never reused. Checks: unique valid mobile, age 18+, joining after birth, salary > 0. Salary is monthly
-  or daily with an effective date (history kept).
+  `EMP-0001…`, never reused. Checks: unique valid mobile, age 18+, joining after birth, salary > 0, UPI ID format
+  (`name@bank`, optional). Salary is monthly or daily with an effective date (history kept). The **UPI ID** (Basic
+  tab) is where expense *Pay now* sends money for that person's requests.
 - **Detail tabs:** Details (salary current / upcoming / history, login, documents, change history), **Attendance**,
   **Payroll**.
 - **Logins:** create (Staff, Accountant or Admin; a temporary password is shown once with *Copy* / *Copy WhatsApp
@@ -834,6 +847,13 @@ in as, the steps and the expected result (✅). To switch user: avatar → **Log
 | G15 | Staff (`sneha@` – after A4; design member on Talegaon) | Talegaon → Expenses | "Only the project's site managers and admins can see its expenses." |
 | G16 | Admin | ☰ Expenses → *To approve* → select 2 → **Accept selected** | Moved to *To pay* |
 | G17 | Accountant | ☰ Expenses | Tabs *To pay*, *All* only; select one → **Mark selected paid** (no reference needed) → it leaves *To pay*; expanded row has no Accept / Edit / Delete; **Export CSV** downloads |
+| G18 | Admin | Employees → Rahul Jadhav → Edit → Basic → UPI ID `rahul@okaxis` → Save; then `abc` | Saved and shown on Details; change history lists the UPI ID change; `abc` is refused ("Enter a valid UPI ID…") |
+| G19 | Staff (`rahul@`) | Nagpur → Expenses → **+ Request expense** | *Pay me at (UPI ID)* already shows `rahul@okaxis`; send the request |
+| G20 | Admin | Accept the request from G19 → **Pay now** (desktop width) | QR code; Pay to Rahul Jadhav, his UPI ID, amount and `EXP-… description`; *Copy* buttons work. Scanning it in GPay shows the same payee, amount and note |
+| G21 | Admin | Same dialog on a phone (or 375 px wide) | **Pay ₹… in UPI app** button (opens the UPI app chooser on a phone); *Show QR code instead* toggles the QR |
+| G22 | Admin | **I've paid – mark as paid** → paste a UTR → Mark paid | Mode is UPI; status Paid; detail shows *Payment UPI, ref. …* and *Pay to UPI*; Rahul gets 🧾 "paid" |
+| G23 | Admin | Pay now on an older Accepted request of Rahul's (e.g. a casual labour day) | Goes straight to the QR with his profile UPI ID – no prompt |
+| G24 | Admin | Pay now on an Accepted expense added by the admin (no UPI ID on the admin's profile) | Asks for a UPI ID; *Save UPI ID* then shows the QR; history "Pay to UPI: – → …" |
 
 ### H. Payroll
 

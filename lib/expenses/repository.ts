@@ -48,6 +48,8 @@ export interface ExpenseRepository {
   accept(ids: string[]): Promise<number>;
   /** Admin (Requested or Accepted) / Accountant (Accepted) → Paid. */
   pay(ids: string[], payment: ExpensePayment): Promise<number>;
+  /** Whoever may pay the expense: sets the UPI ID the money goes to (before paying with Pay now). */
+  setPayeeUpi(id: string, upiId: string): Promise<Expense>;
   /** Admin. Requested → Rejected; reason required. */
   reject(id: string, reason: string): Promise<Expense>;
   /** Admin. Reason required when the amount, category or work stage of an Accepted / Paid expense changes. */

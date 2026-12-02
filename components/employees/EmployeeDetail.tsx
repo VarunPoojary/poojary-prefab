@@ -311,6 +311,7 @@ function Details({ e }: { e: Employee }) {
           <InfoRow label="Address">
             <span className="whitespace-pre-line">{e.address}</span>
           </InfoRow>
+          <InfoRow label="UPI ID">{e.upiId ?? ""}</InfoRow>
         </dl>
       </Card>
       <Card title="Job details">

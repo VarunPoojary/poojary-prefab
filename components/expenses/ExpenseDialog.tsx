@@ -7,7 +7,7 @@ import { Button, NumberField, Select, TextArea, TextField } from "@/components/u
 import { Modal } from "@/components/ui/overlays";
 import { expenseRepo } from "@/lib/expenses";
 import { CASUAL_LABOUR_CATEGORY } from "@/lib/expenses/config";
-import { useExpenseCategories, useExpenseMutation } from "@/lib/expenses/hooks";
+import { useExpenseCategories, useExpenseMutation, useProjectExpenseAccess } from "@/lib/expenses/hooks";
 import type { CasualFill, CasualLine, DuplicateHit, Expense, ExpenseInput, ExpensePayment } from "@/lib/expenses/types";
 import { BUDGET_GROUPS, STAGES } from "@/lib/projects/config";
 import { currentStage, todayIso } from "@/lib/projects/rules";
@@ -35,6 +35,8 @@ const fromExpense = (e: Expense): ExpenseInput => ({
   bill: e.bill,
   billNumber: e.billNumber,
   casual: e.casual,
+  // From the profile: leave it to the profile (undefined) so a later profile change still applies.
+  payeeUpi: e.payeeUpiFromProfile ? undefined : (e.payeeUpi ?? ""),
 });
 
 /** The day's casual workers (from site attendance) with their daily rate; lines can be removed or re-rated. */
@@ -149,6 +151,9 @@ export function ExpenseDialog({ project, mode, expense, initialFill, onClose }: 
   const [fill, setFill] = useState<CasualFill | null>(initialFill ?? null);
   const [loadingFill, setLoadingFill] = useState(false);
   const set = <K extends keyof ExpenseInput>(k: K, v: ExpenseInput[K]) => setF((x) => ({ ...x, [k]: v }));
+  // A request is paid to the requester: until they type one, show their saved UPI ID (Employees); the repo uses it when none is sent.
+  const myUpi = useProjectExpenseAccess(project.id).data?.myUpiId ?? "";
+  const payeeUpiShown = f.payeeUpi ?? (mode === "request" ? myUpi : expense?.payeeUpiFromProfile ? (expense.payeeUpi ?? "") : "");
 
   const loadCasual = async (date: string) => {
     setLoadingFill(true);
@@ -271,6 +276,23 @@ export function ExpenseDialog({ project, mode, expense, initialFill, onClose }: 
           />
           <TextField label="Bill number" value={f.billNumber} onChange={(v) => set("billNumber", v)} />
           <BillPicker bill={f.bill} onChange={(b) => set("bill", b)} />
+          <div className="sm:col-span-2">
+            <TextField
+              label={mode === "request" ? "Pay me at (UPI ID)" : "Pay to UPI ID (optional)"}
+              value={payeeUpiShown}
+              onChange={(v) => set("payeeUpi", v)}
+              placeholder="name@okhdfcbank"
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              {mode === "request"
+                ? myUpi
+                  ? "Your saved UPI ID. Change it only for this request if needed."
+                  : "Admin pays this amount to you by UPI. Ask the admin to save your UPI ID in Employees so it fills in automatically."
+                : expense?.payeeUpiFromProfile && f.payeeUpi === undefined
+                  ? "From the requester's employee profile. Type another UPI ID to use it for this expense only."
+                  : "Leave empty to use the requester's UPI ID from Employees. Used by Pay now (UPI app or QR code)."}
+            </p>
+          </div>
         </div>
 
         {shownDups.length ? (

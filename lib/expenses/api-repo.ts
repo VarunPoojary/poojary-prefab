@@ -79,6 +79,9 @@ export class ApiExpenseRepository implements ExpenseRepository {
   pay(ids: string[], payment: ExpensePayment) {
     return this.send<number>("POST", `/expenses/pay`, { ids, payment });
   }
+  setPayeeUpi(id: string, upiId: string) {
+    return this.send<Expense>("POST", `/expenses/${id}/payee-upi`, { upiId });
+  }
   reject(id: string, reason: string) {
     return this.send<Expense>("POST", `/expenses/${id}/reject`, { reason });
   }

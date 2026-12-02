@@ -11,6 +11,7 @@ import { memoryStorage } from "@/lib/storage";
 import { addDays, todayIso } from "@/lib/projects/rules";
 import { LocalExpenseRepository } from "./local-repo";
 import { alertsCrossed, findDuplicates, spendByGroup } from "./rules";
+import { isValidUpiId, upiPayLink } from "./upi";
 import type { Expense, ExpenseInput } from "./types";
 
 function setup() {
@@ -39,7 +40,7 @@ function setup() {
   const repo = new LocalExpenseRepository({ storage: () => data, people, settings, projects, attendance, notifications, vendors: new VendorStore(() => data), getActor, latencyMs: 0, now: () => clock.now });
   const today = todayIso(clock.now);
   const poly = async () => (await projects.list({ statuses: [] })).find((p) => p.name.includes("Poly houses"))!;
-  return { actor, projects, repo, notifications, today, poly };
+  return { actor, people, projects, repo, notifications, today, poly };
 }
 
 const input = (today: string, over: Partial<ExpenseInput> = {}): ExpenseInput => ({
@@ -81,7 +82,73 @@ describe("expense rules", () => {
   });
 });
 
+describe("UPI pay link", () => {
+  it("checks UPI IDs", () => {
+    expect(isValidUpiId("ramesh.k@okhdfcbank")).toBe(true);
+    expect(isValidUpiId("9876543210@ybl")).toBe(true);
+    expect(isValidUpiId(" ramesh@paytm ")).toBe(true);
+    expect(isValidUpiId("ramesh")).toBe(false);
+    expect(isValidUpiId("ramesh@")).toBe(false);
+    expect(isValidUpiId("ram esh@ybl")).toBe(false);
+  });
+
+  it("builds a upi://pay link with rupee amount, encoded name and a short note", () => {
+    const link = upiPayLink({ upiId: "ramesh@ybl", name: "Ramesh Patil", amountPaise: 123_450, note: "EXP-2026-0012 Cement bags & sand for the Poly houses site, second lot" });
+    expect(link.startsWith("upi://pay?pa=ramesh%40ybl&pn=Ramesh%20Patil&am=1234.50&cu=INR&tn=")).toBe(true);
+    const tn = new URLSearchParams(link.split("?")[1]).get("tn")!;
+    expect(tn.length).toBeLessThanOrEqual(50);
+    expect(tn.startsWith("EXP-2026-0012 Cement bags & sand")).toBe(true);
+    expect(upiPayLink({ upiId: "a@b1", name: "A", amountPaise: 50_000, note: "" })).toBe("upi://pay?pa=a%40b1&pn=A&am=500.00&cu=INR");
+  });
+});
+
 describe("LocalExpenseRepository", () => {
+  it("pays a site manager's request to their saved UPI ID; payers can set it when missing", async () => {
+    const { actor, people, repo, today, poly } = setup();
+    const p = await poly();
+    people.saveEmployees(people.employees().map((e) => (e.id === "u_rahul" ? { ...e, upiId: "rahul@okaxis" } : e)));
+    actor.current = { id: "u_rahul", role: "staff" };
+    expect((await repo.projectAccess(p.id)).myUpiId).toBe("rahul@okaxis");
+    const e = await repo.create(p.id, input(today, { billNumber: "UPI-1" }));
+    expect(e.payeeUpi).toBe("rahul@okaxis");
+    const other = await repo.create(p.id, input(today, { billNumber: "UPI-2", payeeUpi: "site.cash@ybl" }));
+    expect(other.payeeUpi).toBe("site.cash@ybl");
+    await expect(repo.create(p.id, input(today, { billNumber: "UPI-3", payeeUpi: "not-upi" }))).rejects.toThrow(/valid UPI ID/);
+    await expect(repo.setPayeeUpi(e.id, "xy@ybl")).rejects.toThrow(/change who/);
+    actor.current = { id: "u_admin", role: "admin" };
+    await repo.accept([e.id]);
+    await expect(repo.setPayeeUpi(e.id, "bad")).rejects.toThrow(/valid UPI ID/);
+    const changed = await repo.setPayeeUpi(e.id, "rahul.new@okicici");
+    expect(changed.payeeUpi).toBe("rahul.new@okicici");
+    expect(changed.history.at(-1)?.changes?.["Pay to UPI"]).toEqual(["rahul@okaxis", "rahul.new@okicici"]);
+    const edited = await repo.edit(e.id, input(today, { billNumber: "UPI-1" }), "");
+    expect(edited.payeeUpi).toBe("rahul.new@okicici");
+    await repo.pay([e.id], { mode: "upi", reference: "UTR123", date: today });
+    expect((await repo.get(e.id)).status).toBe("paid");
+  });
+
+  it("uses the requester's current profile UPI ID at payment unless one was typed on the expense", async () => {
+    const { actor, people, repo, today, poly } = setup();
+    const p = await poly();
+    const setUpi = (upiId: string) => people.saveEmployees(people.employees().map((e) => (e.id === "u_rahul" ? { ...e, upiId } : e)));
+    setUpi("");
+    actor.current = { id: "u_rahul", role: "staff" };
+    const older = await repo.create(p.id, input(today, { billNumber: "PROF-1" }));
+    const typed = await repo.create(p.id, input(today, { billNumber: "PROF-2", payeeUpi: "shop.owner@ybl" }));
+    expect(older.payeeUpi ?? "").toBe("");
+    // Saved on the profile after the request: Pay now uses it without asking.
+    setUpi("rahul@okaxis");
+    actor.current = { id: "u_admin", role: "admin" };
+    expect(await repo.get(older.id)).toMatchObject({ payeeUpi: "rahul@okaxis", payeeUpiFromProfile: true });
+    expect((await repo.get(typed.id)).payeeUpi).toBe("shop.owner@ybl");
+    expect((await repo.get(typed.id)).payeeUpiFromProfile).toBeUndefined();
+    // Paying by UPI keeps the ID paid to, even if the profile changes later.
+    await repo.accept([older.id]);
+    await repo.pay([older.id], { mode: "upi", reference: "", date: today });
+    setUpi("rahul.new@okicici");
+    expect((await repo.get(older.id)).payeeUpi).toBe("rahul@okaxis");
+  });
+
   it("lets a site manager request (Requested) but not accept, edit or delete; admins are notified", async () => {
     const { actor, repo, notifications, today, poly } = setup();
     const p = await poly();

@@ -1,6 +1,7 @@
 "use client";
 
-import { Camera, FileText, Receipt, X } from "lucide-react";
+import { Camera, Copy, FileText, QrCode, Receipt, Smartphone, X } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { Icon } from "@/components/ui/icons";
 import { useId, useRef, useState } from "react";
 import { ErrorList } from "@/components/crm/ui";
@@ -9,7 +10,8 @@ import { useToast } from "@/components/Providers";
 import { Button, Label, Select, TextArea, TextField } from "@/components/ui/fields";
 import { Modal } from "@/components/ui/overlays";
 import { EXPENSE_PAYMENT_MODES, expenseStatusMeta } from "@/lib/expenses/config";
-import type { ExpensePayment, ExpenseStatus } from "@/lib/expenses/types";
+import type { Expense, ExpensePayment, ExpenseStatus } from "@/lib/expenses/types";
+import { isValidUpiId, upiAmount, upiPayLink } from "@/lib/expenses/upi";
 import { savedLabel, toPhotoRef, uploadFile, type PhotoRef } from "@/lib/files";
 import { formatBytes } from "@/lib/format";
 import { formatPaise, paiseInput, parseRupees, type Paise } from "@/lib/paise";
@@ -148,8 +150,22 @@ export function PaymentFields({ value, onChange }: { value: ExpensePayment; onCh
 export const blankPayment = (): ExpensePayment => ({ mode: "neft", reference: "", date: todayIso() });
 
 /** Mark one or more expenses as Paid. */
-export function PayDialog({ count, totalPaise, onPay, onClose }: { count: number; totalPaise: Paise; onPay: (p: ExpensePayment) => Promise<unknown>; onClose: () => void }) {
-  const [p, setP] = useState<ExpensePayment>(blankPayment);
+export function PayDialog({
+  count,
+  totalPaise,
+  initial,
+  note,
+  onPay,
+  onClose,
+}: {
+  count: number;
+  totalPaise: Paise;
+  initial?: ExpensePayment;
+  note?: React.ReactNode;
+  onPay: (p: ExpensePayment) => Promise<unknown>;
+  onClose: () => void;
+}) {
+  const [p, setP] = useState<ExpensePayment>(() => initial ?? blankPayment());
   const [issues, setIssues] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   return (
@@ -178,9 +194,166 @@ export function PayDialog({ count, totalPaise, onPay, onClose }: { count: number
     >
       <div className="space-y-3">
         <p className="text-sm text-slate-700">
-          Total <b>{rupee(totalPaise)}</b>. This records the payment; the money itself is sent from the bank or paid in cash.
+          Total <b>{rupee(totalPaise)}</b>. {note ?? "This records the payment; the money itself is sent from the bank or paid in cash."}
         </p>
         <PaymentFields value={p} onChange={setP} />
+        <ErrorList issues={issues} />
+      </div>
+    </Modal>
+  );
+}
+
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const toast = useToast();
+  return (
+    <button
+      type="button"
+      className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+      onClick={() =>
+        navigator.clipboard
+          .writeText(text)
+          .then(() => toast(`${label} copied`))
+          .catch(() => toast(`Couldn't copy the ${label.toLowerCase()}`, "error"))
+      }
+    >
+      <Icon icon={Copy} size={14} />
+      Copy
+    </button>
+  );
+}
+
+/**
+ * Pay now: a UPI link with payee, amount and note filled in. On a phone it opens the UPI app chooser
+ * (GPay, PhonePe, Paytm…); on a computer it shows the same link as a QR code to scan with the phone.
+ * The admin then comes back and records the payment (mode UPI) with "I've paid".
+ */
+export function UpiPayDialog({
+  e,
+  payeeName,
+  projectLabel,
+  onSaveUpi,
+  onPaid,
+  onClose,
+}: {
+  e: Expense;
+  payeeName: string;
+  projectLabel?: string;
+  onSaveUpi: (upiId: string) => Promise<unknown>;
+  onPaid: () => void;
+  onClose: () => void;
+}) {
+  const saved = (e.payeeUpi ?? "").trim();
+  const [upi, setUpi] = useState(saved);
+  // What was last saved (the expense prop refreshes a moment later).
+  const [current, setCurrent] = useState(saved);
+  const [editing, setEditing] = useState(!isValidUpiId(saved));
+  const [qrOnPhone, setQrOnPhone] = useState(false);
+  const [issues, setIssues] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const note = [e.code, e.description, projectLabel].filter(Boolean).join(" ");
+  const link = upiPayLink({ upiId: current, name: payeeName, amountPaise: e.amountPaise, note });
+
+  const saveUpi = () => {
+    if (!isValidUpiId(upi)) return setIssues(["Enter a valid UPI ID, like name@okhdfcbank."]);
+    setBusy(true);
+    onSaveUpi(upi.trim())
+      .then(() => {
+        setCurrent(upi.trim());
+        setIssues([]);
+        setEditing(false);
+      })
+      .catch((err) => setIssues(issuesOf(err)))
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Pay ${e.code} by UPI`}
+      footer={
+        editing ? (
+          <>
+            <Button onClick={onClose}>Cancel</Button>
+            <Button variant="primary" disabled={busy} onClick={saveUpi}>
+              Save UPI ID
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button onClick={onClose}>Close</Button>
+            <Button variant="primary" onClick={onPaid}>
+              I&apos;ve paid – mark as paid
+            </Button>
+          </>
+        )
+      }
+    >
+      <div className="space-y-4">
+        <dl className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+          <div className="flex items-center justify-between gap-2">
+            <dt className="text-slate-500">Pay to</dt>
+            <dd className="font-medium text-slate-900">{payeeName}</dd>
+          </div>
+          {!editing ? (
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-slate-500">UPI ID</dt>
+              <dd className="flex min-w-0 items-center gap-2">
+                <span className="truncate font-mono text-slate-900">{current}</span>
+                <CopyButton text={current} label="UPI ID" />
+                <button type="button" className="text-xs text-slate-500 underline hover:text-slate-800" onClick={() => setEditing(true)}>
+                  Change
+                </button>
+              </dd>
+            </div>
+          ) : null}
+          <div className="flex items-center justify-between gap-2">
+            <dt className="text-slate-500">Amount</dt>
+            <dd className="flex items-center gap-2">
+              <b className="text-base text-slate-900">{rupee(e.amountPaise)}</b>
+              <CopyButton text={upiAmount(e.amountPaise)} label="Amount" />
+            </dd>
+          </div>
+          <div className="flex items-start justify-between gap-2">
+            <dt className="shrink-0 text-slate-500">For</dt>
+            <dd className="text-right text-slate-700">{note}</dd>
+          </div>
+        </dl>
+
+        {editing ? (
+          <div>
+            <TextField label={`${payeeName}'s UPI ID`} value={upi} onChange={setUpi} placeholder="name@okhdfcbank" />
+            <p className="mt-1 text-xs text-slate-500">Saved on this expense. To fill it in automatically next time, add it to the employee in Employees.</p>
+          </div>
+        ) : (
+          <>
+            {/* Phone: open the UPI app directly. */}
+            <div className="space-y-2 md:hidden">
+              <a
+                href={link}
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-red-700 px-4 py-3 text-base font-semibold text-white hover:bg-red-800"
+              >
+                <Icon icon={Smartphone} size={18} />
+                Pay {rupee(e.amountPaise)} in UPI app
+              </a>
+              <p className="text-center text-xs text-slate-500">Opens GPay or another UPI app with everything filled in. Come back here after paying.</p>
+              <button type="button" className="mx-auto flex items-center gap-1 text-xs text-slate-600 underline" onClick={() => setQrOnPhone((v) => !v)}>
+                <Icon icon={QrCode} size={14} />
+                {qrOnPhone ? "Hide QR code" : "Show QR code instead"}
+              </button>
+            </div>
+            {/* Computer (or on request on a phone): scan with the phone's UPI app. */}
+            <div className={`${qrOnPhone ? "flex" : "hidden"} flex-col items-center gap-2 md:flex`}>
+              <div className="rounded-xl border border-slate-200 bg-white p-3" data-testid="upi-qr" data-upi-link={link}>
+                <QRCodeSVG value={link} size={208} marginSize={1} level="M" />
+              </div>
+              <p className="text-center text-sm text-slate-600">Scan with GPay or any UPI app. Payee, amount and note are filled in.</p>
+            </div>
+            <p className="text-xs text-slate-500">
+              If the UPI app declines a pre-filled payment, pay {current} manually using the copy buttons above, then mark it as paid.
+            </p>
+          </>
+        )}
         <ErrorList issues={issues} />
       </div>
     </Modal>

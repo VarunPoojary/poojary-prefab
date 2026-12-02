@@ -147,6 +147,7 @@ export class LocalEmployeeRepository implements EmployeeRepository {
       fullName: input.fullName.trim().replace(/\s+/g, " "),
       mobile: normalizePhone(input.mobile) || input.mobile.trim(),
       address: input.address.trim(),
+      upiId: (input.upiId ?? "").trim(),
       emergencyContact: {
         name: input.emergencyContact.name.trim(),
         relation: input.emergencyContact.relation.trim(),
@@ -258,6 +259,7 @@ export class LocalEmployeeRepository implements EmployeeRepository {
       ["Gender", (x) => label(GENDERS, x.gender)],
       ["Blood group", (x) => label(BLOOD_GROUPS, x.bloodGroup)],
       ["Current address", (x) => x.address],
+      ["UPI ID", (x) => x.upiId ?? ""],
       ["Designation", (x) => x.designation],
       ["Department", (x) => x.department],
       ["Employment type", (x) => label(EMPLOYMENT_TYPES, x.employmentType)],
