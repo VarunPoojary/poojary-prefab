@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PeopleStore } from "@/lib/employees/store";
-import { canAccessPath, homeFor, safeNext, visibleNavItems } from "@/lib/navigation";
+import { canAccessPath, groupNavItems, homeFor, safeNext, visibleNavItems } from "@/lib/navigation";
 import { memoryStorage } from "@/lib/storage";
 import { MockAuthService, SESSION_KEY } from "./mock-service";
 import { AccountLockedError, InvalidCredentialsError, LoginDisabledError, PasswordChangeError } from "./types";
@@ -94,15 +94,22 @@ describe("navigation", () => {
   });
 
   it("shows Employees to admins only", () => {
-    expect(visibleNavItems({ role: "admin" }).map((i) => i.key)).toEqual(["overview", "enquiries", "clients", "quotations", "projects", "factory-dashboard", "site-dashboard", "design", "my-tasks", "attendance", "payroll", "expenses", "inventory", "vendors", "employees", "settings"]);
+    expect(visibleNavItems({ role: "admin" }).map((i) => i.key)).toEqual(["overview", "my-tasks", "enquiries", "clients", "quotations", "projects", "design", "factory-dashboard", "site-dashboard", "employees", "attendance", "payroll", "expenses", "vendors", "inventory", "settings"]);
     expect(visibleNavItems({ role: "accountant" }).map((i) => i.key)).toEqual(["payroll", "expenses", "vendors"]);
     expect(homeFor({ role: "accountant" })).toBe("/payroll");
     expect(homeFor({ role: "staff" })).toBe("/quotations");
     expect(canAccessPath({ role: "accountant" }, "/employees/u_staff/payroll")).toBe(true);
     expect(canAccessPath({ role: "accountant" }, "/employees/u_staff/details")).toBe(false);
     expect(canAccessPath({ role: "accountant" }, "/quotations")).toBe(false);
-    expect(visibleNavItems({ role: "staff" }).map((i) => i.key)).toEqual(["enquiries", "clients", "quotations", "projects", "my-tasks", "vendors"]);
+    expect(visibleNavItems({ role: "staff" }).map((i) => i.key)).toEqual(["my-tasks", "enquiries", "clients", "quotations", "projects", "vendors"]);
     expect(visibleNavItems({ role: "staff" }, { supervisor: true }).map((i) => i.key)).toContain("attendance");
     expect(visibleNavItems(null)).toEqual([]);
+  });
+
+  it("groups the menu into sections and drops empty ones", () => {
+    const labels = (role: string) => groupNavItems(visibleNavItems({ role })).map((s) => s.group?.label ?? null);
+    expect(labels("admin")).toEqual([null, "Sales", "Projects", "People", "Purchase & accounts", "Admin"]);
+    expect(labels("accountant")).toEqual(["People", "Purchase & accounts"]);
+    expect(groupNavItems(visibleNavItems({ role: "admin" }))[0].items.map((i) => i.key)).toEqual(["overview", "my-tasks"]);
   });
 });

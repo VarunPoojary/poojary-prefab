@@ -1,11 +1,15 @@
 import { ADMIN_ROLE, roleHasPage, type PageKey } from "./auth/roles";
 import type { User } from "./auth/types";
 
+export type NavGroup = "sales" | "projects" | "people" | "purchase" | "admin";
+
 export interface NavItem {
   key: string;
   label: string;
   href: string;
   description: string;
+  /** Menu section; items without one sit at the top of the menu with no heading. */
+  group?: NavGroup;
   /** Only the Admin role sees it (Employees, Settings). Other items follow each role’s pages in Settings. */
   adminOnly?: boolean;
   /** Also shown to Staff assigned as factory / office attendance supervisors. */
@@ -13,124 +17,48 @@ export interface NavItem {
   status: "ready" | "soon";
 }
 
-/** Modules shown in the menu. Add new modules here. */
-export const NAV_ITEMS: NavItem[] = [
-  {
-    key: "overview",
-    label: "Overview",
-    href: "/overview",
-    description: "The whole company on one page",
-    status: "ready",
-  },
-  {
-    key: "enquiries",
-    label: "Enquiries",
-    href: "/enquiries",
-    description: "Track every enquiry to a win or loss",
-    status: "ready",
-  },
-  {
-    key: "clients",
-    label: "Clients",
-    href: "/clients",
-    description: "Client list and contact persons",
-    status: "ready",
-  },
-  {
-    key: "quotations",
-    label: "Quotation Maker",
-    href: "/quotations",
-    description: "Create, edit and download quotations",
-    status: "ready",
-  },
-  {
-    key: "projects",
-    label: "Projects",
-    href: "/projects",
-    description: "Won orders from design to handover",
-    status: "ready",
-  },
-  {
-    key: "factory-dashboard",
-    label: "Factory dashboard",
-    href: "/factory",
-    description: "Pending factory work and priorities",
-    status: "ready",
-  },
-  {
-    key: "site-dashboard",
-    label: "Site dashboard",
-    href: "/sites",
-    description: "Progress and daily updates of all sites",
-    status: "ready",
-  },
-  {
-    key: "design",
-    label: "Design",
-    href: "/design",
-    description: "Upload drawings to open projects",
-    status: "ready",
-  },
-  {
-    key: "my-tasks",
-    label: "My tasks",
-    href: "/my-tasks",
-    description: "Project tasks assigned to you",
-    status: "ready",
-  },
-  {
-    key: "attendance",
-    label: "Attendance",
-    href: "/attendance",
-    description: "Daily attendance of all employees",
-    supervisors: true,
-    status: "ready",
-  },
-  {
-    key: "payroll",
-    label: "Payroll",
-    href: "/payroll",
-    description: "Salaries, advances and payments",
-    status: "ready",
-  },
-  {
-    key: "expenses",
-    label: "Expenses",
-    href: "/expenses",
-    description: "Project expenses: approve and pay",
-    status: "ready",
-  },
-  {
-    key: "inventory",
-    label: "Inventory",
-    href: "/inventory",
-    description: "Company tools and material stock",
-    status: "ready",
-  },
-  {
-    key: "vendors",
-    label: "Vendors",
-    href: "/vendors",
-    description: "Suppliers, contractors and what was bought from them",
-    status: "ready",
-  },
-  {
-    key: "employees",
-    label: "Employees",
-    href: "/employees",
-    description: "Employee records and logins",
-    adminOnly: true,
-    status: "ready",
-  },
-  {
-    key: "settings",
-    label: "Settings",
-    href: "/settings",
-    description: "Roles and access, templates and lists",
-    adminOnly: true,
-    status: "ready",
-  },
+/** Menu sections, in the order they appear. */
+export const NAV_GROUPS: { key: NavGroup; label: string }[] = [
+  { key: "sales", label: "Sales" },
+  { key: "projects", label: "Projects" },
+  { key: "people", label: "People" },
+  { key: "purchase", label: "Purchase & accounts" },
+  { key: "admin", label: "Admin" },
 ];
+
+/** Modules shown in the menu, in menu order (ungrouped first, then by NAV_GROUPS). Add new modules here. */
+export const NAV_ITEMS: NavItem[] = [
+  { key: "overview", label: "Overview", href: "/overview", description: "The whole company on one page", status: "ready" },
+  { key: "my-tasks", label: "My tasks", href: "/my-tasks", description: "Project tasks assigned to you", status: "ready" },
+  { key: "enquiries", label: "Enquiries", href: "/enquiries", description: "Track every enquiry to a win or loss", group: "sales", status: "ready" },
+  { key: "clients", label: "Clients", href: "/clients", description: "Client list and contact persons", group: "sales", status: "ready" },
+  { key: "quotations", label: "Quotation Maker", href: "/quotations", description: "Create, edit and download quotations", group: "sales", status: "ready" },
+  { key: "projects", label: "Projects", href: "/projects", description: "Won orders from design to handover", group: "projects", status: "ready" },
+  { key: "design", label: "Design", href: "/design", description: "Upload drawings to open projects", group: "projects", status: "ready" },
+  { key: "factory-dashboard", label: "Factory dashboard", href: "/factory", description: "Pending factory work and priorities", group: "projects", status: "ready" },
+  { key: "site-dashboard", label: "Site dashboard", href: "/sites", description: "Progress and daily updates of all sites", group: "projects", status: "ready" },
+  { key: "employees", label: "Employees", href: "/employees", description: "Employee records and logins", group: "people", adminOnly: true, status: "ready" },
+  { key: "attendance", label: "Attendance", href: "/attendance", description: "Daily attendance of all employees", group: "people", supervisors: true, status: "ready" },
+  { key: "payroll", label: "Payroll", href: "/payroll", description: "Salaries, advances and payments", group: "people", status: "ready" },
+  { key: "expenses", label: "Expenses", href: "/expenses", description: "Project expenses: approve and pay", group: "purchase", status: "ready" },
+  { key: "vendors", label: "Vendors", href: "/vendors", description: "Suppliers, contractors and what was bought from them", group: "purchase", status: "ready" },
+  { key: "inventory", label: "Inventory", href: "/inventory", description: "Company tools and material stock", group: "purchase", status: "ready" },
+  { key: "settings", label: "Settings", href: "/settings", description: "Roles and access, templates and lists", group: "admin", adminOnly: true, status: "ready" },
+];
+
+export interface NavSection {
+  group?: { key: NavGroup; label: string };
+  items: NavItem[];
+}
+
+/** Splits menu items into sections: ungrouped items first, then each group in order. Empty sections are left out. */
+export function groupNavItems(items: NavItem[]): NavSection[] {
+  const sections: NavSection[] = [
+    { items: items.filter((i) => !i.group) },
+    ...NAV_GROUPS.map((group) => ({ group, items: items.filter((i) => i.group === group.key) })),
+  ];
+  return sections.filter((s) => s.items.length > 0);
+}
 
 export interface AccessContext {
   /** The user supervises factory / office attendance. */

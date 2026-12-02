@@ -49,8 +49,8 @@ describe("menu access follows the role's pages", () => {
   it("shows a custom role exactly its pages; Employees and Settings stay Admin-only", () => {
     setRoleSource(() => [...DEFAULT_ROLES, siteEngineer]);
     const u = { role: "site_engineer" };
-    expect(visibleNavItems(u).map((i) => i.key)).toEqual(["projects", "my-tasks", "attendance"]);
-    expect(homeFor(u)).toBe("/projects");
+    expect(visibleNavItems(u).map((i) => i.key)).toEqual(["my-tasks", "projects", "attendance"]);
+    expect(homeFor(u)).toBe("/my-tasks");
     expect(canAccessPath(u, "/projects/p1/progress")).toBe(true);
     expect(canAccessPath(u, "/quotations")).toBe(false);
     expect(canAccess(u, NAV_ITEMS.find((i) => i.key === "settings")!)).toBe(false);

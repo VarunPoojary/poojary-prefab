@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { COMPANY } from "@/config/company";
 import { useAuth } from "@/lib/auth/AuthProvider";
-import { DEFAULT_ROUTE, activeNavItem, canAccessPath, homeFor, visibleNavItems } from "@/lib/navigation";
+import { DEFAULT_ROUTE, activeNavItem, canAccessPath, groupNavItems, homeFor, visibleNavItems, type NavGroup, type NavItem } from "@/lib/navigation";
 import { flushPendingSave, useQuotationStore } from "@/lib/store";
 import { fileStore } from "@/lib/files";
 import { migrateInlineFiles } from "@/lib/files/migrate";
@@ -197,6 +197,9 @@ function UserMenu({ name, username, role, onLogout }: { name: string; username: 
   );
 }
 
+/** Remembers which menu sections the user opened or folded (per browser). */
+const NAV_GROUPS_KEY = "nav.openGroups";
+
 function Drawer({
   open,
   onClose,
@@ -213,6 +216,34 @@ function Drawer({
   const supervisor = useIsSupervisor();
   const roles = useRoles();
   const items = visibleNavItems(user, { supervisor });
+
+  // Sections start collapsed except the one holding the current page; the user's own choices are remembered.
+  const activeGroup = activeNavItem(pathname)?.group;
+  // The drawer only mounts in the browser after sign-in, so storage can be read up front.
+  const [openGroups, setOpenGroups] = useState<Partial<Record<NavGroup, boolean>>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(NAV_GROUPS_KEY) ?? "{}");
+    } catch {
+      return {};
+    }
+  });
+  const toggle = (key: NavGroup, value: boolean) =>
+    setOpenGroups((prev) => {
+      const next = { ...prev, [key]: value };
+      try {
+        localStorage.setItem(NAV_GROUPS_KEY, JSON.stringify(next));
+      } catch {
+        /* storage full or blocked: still works for this visit */
+      }
+      return next;
+    });
+  // Opening a page always shows its section, even one the user had folded.
+  const [seenGroup, setSeenGroup] = useState(activeGroup);
+  if (seenGroup !== activeGroup) {
+    setSeenGroup(activeGroup);
+    if (activeGroup && openGroups[activeGroup] === false) setOpenGroups({ ...openGroups, [activeGroup]: true });
+  }
+  const isOpen = (key: NavGroup) => openGroups[key] ?? key === activeGroup;
 
   useEffect(() => {
     if (!open) return;
@@ -266,52 +297,44 @@ function Drawer({
           </button>
         </div>
         <nav className="flex-1 overflow-y-auto px-2 py-3">
-          <ul className="space-y-0.5">
-            {items.map((item) => {
-              const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
-              const NavIcon = NAV_ICONS[item.key];
-              const body = (
-                <>
-                  <span className={`flex h-5 w-5 shrink-0 items-center justify-center ${isActive ? "text-red-700" : "text-slate-500"}`}>
-                    {NavIcon ? <Icon icon={NavIcon} size={18} /> : null}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2 text-sm font-medium">
-                      {item.label}
-                      {item.status === "soon" ? <span className="text-xs font-normal text-slate-400">Soon</span> : null}
-                    </span>
-                    <span className="block truncate text-xs text-slate-500">{item.description}</span>
-                  </span>
-                </>
-              );
-              return (
-                <li key={item.key}>
-                  {item.status === "ready" ? (
-                    <Link
-                      href={item.href}
-                      onClick={onClose}
-                      aria-current={isActive ? "page" : undefined}
-                      className={`relative flex items-center gap-3 rounded-lg px-3 py-2 transition-colors ${
-                        isActive
-                          ? "bg-slate-100 text-slate-900 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-red-700"
-                          : "text-slate-700 hover:bg-slate-50"
-                      }`}
-                    >
-                      {body}
-                    </Link>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled
-                      className="flex w-full cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2 text-left text-slate-400"
-                    >
-                      {body}
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          {groupNavItems(items).map((section) => {
+            const list = (
+              <ul className="space-y-0.5">
+                {section.items.map((item) => (
+                  <NavLink key={item.key} item={item} pathname={pathname} onClose={onClose} />
+                ))}
+              </ul>
+            );
+            if (!section.group) return <div key="top">{list}</div>;
+            const { key, label } = section.group;
+            const headingId = `nav-group-${key}`;
+            const expanded = isOpen(key);
+            const listId = `nav-group-list-${key}`;
+            return (
+              <section key={key} aria-labelledby={headingId} className="mt-3 first:mt-0">
+                <h2>
+                  <button
+                    type="button"
+                    id={headingId}
+                    aria-expanded={expanded}
+                    aria-controls={listId}
+                    onClick={() => toggle(key, !expanded)}
+                    className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-900"
+                  >
+                    {label}
+                    <Icon icon={ChevronDown} size={14} className={`transition-transform duration-200 ${expanded ? "" : "-rotate-90"}`} />
+                  </button>
+                </h2>
+                <div
+                  id={listId}
+                  inert={!expanded}
+                  className={`grid transition-[grid-template-rows] duration-200 ${expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+                >
+                  <div className="overflow-hidden">{list}</div>
+                </div>
+              </section>
+            );
+          })}
         </nav>
         <div className="flex items-center gap-3 border-t border-slate-200 p-3 pl-4">
           <div className="min-w-0 flex-1">
@@ -329,6 +352,47 @@ function Drawer({
         </div>
       </aside>
     </div>
+  );
+}
+
+function NavLink({ item, pathname, onClose }: { item: NavItem; pathname: string; onClose: () => void }) {
+  const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
+  const NavIcon = NAV_ICONS[item.key];
+  const body = (
+    <>
+      <span className={`flex h-5 w-5 shrink-0 items-center justify-center ${isActive ? "text-red-700" : "text-slate-500"}`}>
+        {NavIcon ? <Icon icon={NavIcon} size={18} /> : null}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2 text-sm font-medium">
+          {item.label}
+          {item.status === "soon" ? <span className="text-xs font-normal text-slate-400">Soon</span> : null}
+        </span>
+        <span className="block truncate text-xs text-slate-500">{item.description}</span>
+      </span>
+    </>
+  );
+  return (
+    <li>
+      {item.status === "ready" ? (
+        <Link
+          href={item.href}
+          onClick={onClose}
+          aria-current={isActive ? "page" : undefined}
+          className={`relative flex items-center gap-3 rounded-lg px-3 py-2 transition-colors ${
+            isActive
+              ? "bg-slate-100 text-slate-900 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-red-700"
+              : "text-slate-700 hover:bg-slate-50"
+          }`}
+        >
+          {body}
+        </Link>
+      ) : (
+        <button type="button" disabled className="flex w-full cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2 text-left text-slate-400">
+          {body}
+        </button>
+      )}
+    </li>
   );
 }
 
