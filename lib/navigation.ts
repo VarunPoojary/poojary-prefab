@@ -30,6 +30,7 @@ export const NAV_GROUPS: { key: NavGroup; label: string }[] = [
 export const NAV_ITEMS: NavItem[] = [
   { key: "overview", label: "Overview", href: "/overview", description: "The whole company on one page", status: "ready" },
   { key: "my-tasks", label: "My tasks", href: "/my-tasks", description: "Project tasks assigned to you", status: "ready" },
+  { key: "sales-dashboard", label: "Sales dashboard", href: "/sales", description: "Enquiries, quotations and orders at a glance", group: "sales", status: "ready" },
   { key: "enquiries", label: "Enquiries", href: "/enquiries", description: "Track every enquiry to a win or loss", group: "sales", status: "ready" },
   { key: "clients", label: "Clients", href: "/clients", description: "Client list and contact persons", group: "sales", status: "ready" },
   { key: "quotations", label: "Quotation Maker", href: "/quotations", description: "Create, edit and download quotations", group: "sales", status: "ready" },

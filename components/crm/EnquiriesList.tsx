@@ -23,12 +23,15 @@ export function EnquiriesList() {
   const params = useSearchParams();
   const userName = useUserName();
   const [search, setSearch] = useState("");
-  const [statuses, setStatuses] = useState<EnquiryStatus[]>([]);
+  // ?status=a,b and ?assignedTo=id preselect filters (links from the Sales dashboard).
+  const [statuses, setStatuses] = useState<EnquiryStatus[]>(() =>
+    (params.get("status") ?? "").split(",").filter((s): s is EnquiryStatus => STATUSES.some((x) => x.value === s)),
+  );
   const [clientId, setClientId] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [leadSource, setLeadSource] = useState<LeadSource | "">("");
-  const [assignedTo, setAssignedTo] = useState("");
+  const [assignedTo, setAssignedTo] = useState(params.get("assignedTo") ?? "");
   const [needsFollowUp, setNeedsFollowUp] = useState(params.get("followUp") === "1");
   const [sort, setSort] = useState<NonNullable<EnquiryListParams["sort"]>>("updated");
   const [dir, setDir] = useState<"asc" | "desc">("desc");

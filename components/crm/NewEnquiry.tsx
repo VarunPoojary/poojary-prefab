@@ -14,7 +14,7 @@ import { formatPhone } from "@/lib/crm/rules";
 import type { EnquiryInput } from "@/lib/crm/types";
 import { ClientForm } from "./ClientForm";
 import { NotFound } from "./ClientDetail";
-import { EnquiryForm, emptyEnquiryInput, type PendingFile } from "./EnquiryForm";
+import { EnquiryForm, emptyEnquiryInput, toEnquiryInput, type PendingFile } from "./EnquiryForm";
 import { LoadingRows, PageContainer, PageHeader, useDebounced } from "./ui";
 
 const issuesOf = (e: unknown) => (e && typeof e === "object" && "issues" in e ? (e as { issues: string[] }).issues : [String(e)]);
@@ -214,13 +214,12 @@ export function EditEnquiry() {
       </PageContainer>
     );
   }
-  const { clientId, contactId, enquiryDate, projectName, siteLocation, buildingType, buildingTypeOther, scope, scopeOther, size, description, leadSource, leadSourceOther, assignedTo, expectedDecisionDate, notes } = e;
   return (
     <PageContainer>
       <PageHeader back={{ href: `/enquiries/${id}`, label: e.number }} title={`Edit ${e.number}`} subtitle={client.name} />
       <EnquiryForm
         client={client}
-        initial={{ clientId, contactId, enquiryDate, projectName, siteLocation, buildingType, buildingTypeOther, scope, scopeOther, size, description, leadSource, leadSourceOther, assignedTo, expectedDecisionDate, notes }}
+        initial={toEnquiryInput(e)}
         submitLabel="Save changes"
         submitting={saving}
         onCancel={() => router.push(`/enquiries/${id}`)}

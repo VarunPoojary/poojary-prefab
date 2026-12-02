@@ -1,6 +1,7 @@
 import type {
   Attachment,
   Client,
+  SalesData,
   ClientInput,
   ClientListParams,
   ClientSummary,
@@ -47,6 +48,8 @@ export interface CrmRepository {
   statusCounts(params?: EnquiryListParams): Promise<Record<EnquiryStatus, number>>;
   /** Every enquiry in full (history, won / lost details), for the Overview's sales figures. */
   allEnquiries(): Promise<Enquiry[]>;
+  /** Enquiries, clients and linked quotations in full, for the Sales dashboard. */
+  salesData(): Promise<SalesData>;
   getEnquiry(id: string): Promise<Enquiry>;
   createEnquiry(input: EnquiryInput): Promise<Enquiry>;
   /** Rejected for closed enquiries (Finalised / Declined) except for the notes field. */

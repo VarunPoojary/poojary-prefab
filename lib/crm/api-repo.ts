@@ -9,6 +9,7 @@ import {
   type ClientSummary,
   type DuplicateMatch,
   type Enquiry,
+  type SalesData,
   type EnquiryInput,
   type EnquiryListParams,
   type EnquiryStatus,
@@ -111,6 +112,9 @@ export class ApiCrmRepository implements CrmRepository {
 
   allEnquiries(): Promise<Enquiry[]> {
     return this.request<Enquiry[]>("/enquiries/all");
+  }
+  salesData(): Promise<SalesData> {
+    return this.request<SalesData>("/sales");
   }
   listEnquiries(p: EnquiryListParams = {}): Promise<Paged<EnquirySummary>> {
     return this.request(`/enquiries?${this.qs(p)}`);

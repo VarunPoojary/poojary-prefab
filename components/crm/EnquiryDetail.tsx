@@ -33,15 +33,15 @@ import {
   useUnlinkQuotation,
   useUpdateEnquiry,
 } from "@/lib/crm/hooks";
-import { followUpState, formatPhone, isNearMatch } from "@/lib/crm/rules";
+import { followUpState, formatPhone, isNearMatch, responseHours } from "@/lib/crm/rules";
 import type { Enquiry, EnquiryEvent, EnquiryStatus } from "@/lib/crm/types";
 import { useNewRevision, useQuotationList } from "@/lib/data/hooks";
 import type { QuotationSummary } from "@/lib/data/types";
 import { PRESETS } from "@/lib/defaults";
 import { formatBytes, formatDate, formatDateTime } from "@/lib/format";
 import { formatRupee } from "@/lib/money";
-import { NotFound, QuoteStatus } from "./ClientDetail";
-import { AttachButton } from "./EnquiryForm";
+import { NotFound, QuoteStatus, ValidityBadge } from "./ClientDetail";
+import { AttachButton, toEnquiryInput as toInput } from "./EnquiryForm";
 import { ReopenDialog, StatusDialog } from "./StatusDialog";
 import { InfoRow, LoadingRows, PageContainer, PageHeader, StatusBadge, useDebounced, useUserName } from "./ui";
 
@@ -189,7 +189,35 @@ export function EnquiryDetail() {
 
           <Card title="Enquiry details">
             <dl>
-              <InfoRow label="Enquiry date">{formatDate(e.enquiryDate)}</InfoRow>
+              <InfoRow label="Enquiry date">
+                {formatDate(e.enquiryDate)}
+                {e.receivedTime ? `, ${e.receivedTime}` : ""}
+              </InfoRow>
+              <InfoRow label="First contact">
+                {e.firstContactAt ? (
+                  <>
+                    {formatDateTime(e.firstContactAt)}
+                    {responseHours(e) !== null ? <span className="text-xs text-slate-500"> · {hoursText(responseHours(e)!)} after it came in</span> : null}
+                  </>
+                ) : closed ? (
+                  <span className="text-slate-400">Not recorded</span>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="mark-contacted"
+                    disabled={updateEnquiry.isPending}
+                    className="text-xs font-medium text-red-700 hover:underline"
+                    onClick={() =>
+                      updateEnquiry.mutate(
+                        { id: e.id, input: { ...toInput(e), firstContactAt: localNow() } },
+                        { onSuccess: () => toast("First contact recorded"), onError: (err) => toast(err.message, "error") },
+                      )
+                    }
+                  >
+                    Contacted the client? Record it now
+                  </button>
+                )}
+              </InfoRow>
               <InfoRow label="Building type">
                 {e.buildingType === "other" ? e.buildingTypeOther : labelOf(BUILDING_TYPES, e.buildingType)}
               </InfoRow>
@@ -325,7 +353,10 @@ export function EnquiryDetail() {
                       <td className="py-2 text-slate-600">{formatDate(q.date)}</td>
                       <td className="py-2 text-right tabular-nums text-slate-900">{formatRupee(q.grandTotal)}</td>
                       <td className="py-2">
-                        <QuoteStatus status={q.status} sentAt={q.sentAt} />
+                        <span className="inline-flex flex-wrap gap-1">
+                          <QuoteStatus status={q.status} sentAt={q.sentAt} />
+                          {!closed && q.status === "final" && q.id === latest?.id ? <ValidityBadge validUntil={q.validUntil} /> : null}
+                        </span>
                       </td>
                       <td className="py-2 text-right">
                         {!closed ? (
@@ -393,10 +424,13 @@ export function EnquiryDetail() {
   );
 }
 
-function toInput(e: Enquiry) {
-  const { clientId, contactId, enquiryDate, projectName, siteLocation, buildingType, buildingTypeOther, scope, scopeOther, size, description, leadSource, leadSourceOther, assignedTo, expectedDecisionDate, notes } = e;
-  return { clientId, contactId, enquiryDate, projectName, siteLocation, buildingType, buildingTypeOther, scope, scopeOther, size, description, leadSource, leadSourceOther, assignedTo, expectedDecisionDate, notes };
-}
+const localNow = () => {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
+export const hoursText = (h: number) => (h < 24 ? `${h < 1 ? "under 1" : Math.round(h)} hour${h >= 1 && Math.round(h) === 1 ? "" : "s"}` : `${Math.round(h / 24)} day${Math.round(h / 24) === 1 ? "" : "s"}`);
 
 function sizeText(e: Enquiry) {
   const { length, width, height, areaSqft } = e.size;
@@ -442,6 +476,10 @@ function Timeline({
         return `Quotation R${ev.revision ?? "?"} unlinked`;
       case "edited":
         return ev.comment ?? "Details updated";
+      case "assigned":
+        return ev.assignee
+          ? `Assigned to ${userName(ev.assignee)}${ev.previousAssignee ? ` (was ${userName(ev.previousAssignee)})` : ""}`
+          : `Unassigned${ev.previousAssignee ? ` (was ${userName(ev.previousAssignee)})` : ""}`;
       case "attachment_added":
         return `Attached ${ev.comment}`;
       case "attachment_removed":

@@ -39,7 +39,7 @@ export function TextField({
   onChange: (v: string) => void;
   placeholder?: string;
   list?: string;
-  type?: "text" | "date";
+  type?: "text" | "date" | "time" | "datetime-local";
 }) {
   const id = useId();
   return (

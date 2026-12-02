@@ -1,7 +1,8 @@
 import type { SessionStorageRepository } from "@/lib/data/session-repo";
 import { appStorage, type KeyValueStorage } from "@/lib/storage";
 import { StorageFullError } from "@/lib/data/types";
-import { grandTotal } from "@/lib/calc";
+import { basicTotal, grandTotal } from "@/lib/calc";
+import { validUntil } from "@/lib/data/summary";
 import { STATUSES, isClosed } from "./config";
 import type { CrmRepository, LinkResult } from "./repository";
 import {
@@ -34,6 +35,8 @@ import {
   type EnquiryStatus,
   type EnquirySummary,
   type Paged,
+  type SalesData,
+  type SalesQuote,
   type StatusChange,
 } from "./types";
 
@@ -391,6 +394,27 @@ export class SessionStorageCrmRepository implements CrmRepository {
     return clone(this.enquiries());
   }
 
+  async salesData(): Promise<SalesData> {
+    await this.delay();
+    const quotes: SalesQuote[] = this.quotes
+      .readAllRecords()
+      .filter((r) => r.enquiryId)
+      .map((r) => ({
+        id: r.id,
+        enquiryId: r.enquiryId!,
+        enquiryRevision: r.enquiryRevision ?? 0,
+        offerNo: r.data.meta.offerNo,
+        revision: r.data.meta.revision,
+        status: r.status,
+        date: r.data.meta.date,
+        validUntil: validUntil(r.data.meta.date, r.data.terms?.params?.validityDays),
+        basic: basicTotal(r.data),
+        total: grandTotal(r.data),
+        sentAt: r.sentAt ?? null,
+      }));
+    return { enquiries: clone(this.enquiries()), clients: clone(this.clients()), quotes };
+  }
+
   async getEnquiry(id: string): Promise<Enquiry> {
     await this.delay();
     return clone(this.findEnquiry(this.enquiries(), id));
@@ -428,7 +452,10 @@ export class SessionStorageCrmRepository implements CrmRepository {
       finalised: null,
       declined: null,
       nextRevision: 0,
-      history: [this.event(actor, { type: "created", to: "enquiry" })],
+      history: [
+        this.event(actor, { type: "created", to: "enquiry" }),
+        ...(input.assignedTo ? [this.event(actor, { type: "assigned", assignee: input.assignedTo, previousAssignee: "" })] : []),
+      ],
       createdAt: t,
       createdBy: actor,
       updatedAt: t,
@@ -458,7 +485,13 @@ export class SessionStorageCrmRepository implements CrmRepository {
       ...clone(input),
       clientId: current.clientId,
       updatedAt: this.iso(),
-      history: [...current.history, this.event(actor, { type: "edited", comment: "Details updated" })],
+      history: [
+        ...current.history,
+        this.event(actor, { type: "edited", comment: "Details updated" }),
+        ...(input.assignedTo !== current.assignedTo
+          ? [this.event(actor, { type: "assigned", assignee: input.assignedTo, previousAssignee: current.assignedTo })]
+          : []),
+      ],
     });
   }
 
@@ -557,7 +590,10 @@ export class SessionStorageCrmRepository implements CrmRepository {
       ...e,
       assignedTo,
       updatedAt: this.iso(),
-      history: [...e.history, this.event(await this.getActor(), { type: "edited", comment })],
+      history: [
+        ...e.history,
+        this.event(await this.getActor(), { type: "assigned", assignee: assignedTo, previousAssignee: e.assignedTo, comment: comment.trim() || undefined }),
+      ],
     });
   }
 

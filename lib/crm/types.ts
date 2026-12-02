@@ -92,7 +92,9 @@ export type EnquiryEventType =
   | "edited"
   | "attachment_added"
   | "attachment_removed"
-  | "reopened";
+  | "reopened"
+  /** Owner set or changed (assignee / previousAssignee; "" = unassigned). */
+  | "assigned";
 
 export interface EnquiryEvent {
   id: string;
@@ -106,6 +108,9 @@ export interface EnquiryEvent {
   quotationId?: string;
   revision?: number;
   automatic?: boolean;
+  /** "assigned" events: the new owner and the one before ("" = unassigned). */
+  assignee?: string;
+  previousAssignee?: string;
 }
 
 export interface FinalisedInfo {
@@ -127,6 +132,10 @@ export interface Enquiry {
   clientId: string;
   contactId: string;
   enquiryDate: string;
+  /** "HH:MM" the enquiry came in on enquiryDate ("" or missing = not recorded). */
+  receivedTime?: string;
+  /** Local date-time "yyyy-mm-ddTHH:MM" of the first call / reply to the client ("" or missing = not yet). */
+  firstContactAt?: string;
   projectName: string;
   siteLocation: string;
   buildingType: BuildingType | "";
@@ -162,6 +171,8 @@ export type EnquiryInput = Pick<
   | "clientId"
   | "contactId"
   | "enquiryDate"
+  | "receivedTime"
+  | "firstContactAt"
   | "projectName"
   | "siteLocation"
   | "buildingType"
@@ -263,6 +274,32 @@ export interface LinkedQuotation {
   status: "draft" | "final";
   sentAt: string | null;
   updatedAt: string;
+}
+
+/** A quotation linked to an enquiry, as the Sales dashboard needs it (values in rupees). */
+export interface SalesQuote {
+  id: string;
+  enquiryId: string;
+  enquiryRevision: number;
+  offerNo: string;
+  revision: string;
+  status: "draft" | "final";
+  date: string;
+  /** Last valid day (date + validity days), or null. */
+  validUntil: string | null;
+  /** Before GST. */
+  basic: number;
+  /** Including GST. */
+  total: number;
+  sentAt: string | null;
+}
+
+/** Everything the Sales dashboard reads, in one call. */
+export interface SalesData {
+  enquiries: Enquiry[];
+  clients: Client[];
+  /** Only quotations linked to an enquiry. */
+  quotes: SalesQuote[];
 }
 
 export interface Notification {

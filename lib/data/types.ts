@@ -45,6 +45,8 @@ export interface QuotationSummary {
   enquiryNumber: string | null;
   enquiryRevision: number | null;
   sentAt: string | null;
+  /** Last day the offer is valid (quotation date + validity days); null when no validity is set. */
+  validUntil: string | null;
   createdAt: string;
   updatedAt: string;
 }

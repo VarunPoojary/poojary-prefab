@@ -130,6 +130,8 @@ export function validateEnquiry(e: EnquiryInput): string[] {
   if (e.buildingType === "other" && !e.buildingTypeOther.trim()) issues.push("Describe the other building type.");
   if (e.scope === "other" && !e.scopeOther.trim()) issues.push("Describe the other scope.");
   if (e.leadSource === "other" && !e.leadSourceOther.trim()) issues.push("Describe the other lead source.");
+  if (e.receivedTime && !/^\d{2}:\d{2}$/.test(e.receivedTime)) issues.push("Received time must be HH:MM.");
+  if (e.firstContactAt && e.enquiryDate && e.firstContactAt < receivedAt(e)) issues.push("First contact can't be before the enquiry came in.");
   return issues;
 }
 
@@ -190,5 +192,44 @@ export function followUpState(e: Enquiry, now: number): { due: boolean; reason: 
 
 /** The user who should be reminded: the assignee, otherwise the creator. */
 export const followUpOwner = (e: Enquiry) => e.assignedTo || e.createdBy;
+
+/* ---------- reporting helpers (Sales dashboard, Overview) ---------- */
+
+/** When the enquiry came in, as local "yyyy-mm-ddTHH:MM" (start of the enquiry date when no time was recorded). */
+export const receivedAt = (e: Pick<Enquiry, "enquiryDate" | "receivedTime">) => `${e.enquiryDate}T${e.receivedTime || "00:00"}`;
+
+/** Hours from the enquiry coming in to the first contact with the client; null until both are known. */
+export function responseHours(e: Pick<Enquiry, "enquiryDate" | "receivedTime" | "firstContactAt">): number | null {
+  if (!e.firstContactAt || !e.receivedTime) return null;
+  const ms = new Date(e.firstContactAt).getTime() - new Date(receivedAt(e)).getTime();
+  return Number.isFinite(ms) && ms >= 0 ? Math.round(ms / 360_000) / 10 : null;
+}
+
+/** Date (yyyy-mm-dd) the enquiry last moved to one of the statuses by a status change; "" if never. */
+export function statusReachedOn(e: Pick<Enquiry, "history">, statuses: EnquiryStatus | EnquiryStatus[]): string {
+  const want = Array.isArray(statuses) ? statuses : [statuses];
+  const ev = [...e.history].reverse().find((h) => h.type === "status" && h.to && want.includes(h.to));
+  return ev ? ev.at.slice(0, 10) : "";
+}
+
+/** Every date (yyyy-mm-dd) the enquiry moved to one of the statuses, oldest first. */
+export function statusDates(e: Pick<Enquiry, "history">, statuses: EnquiryStatus[]): string[] {
+  return e.history.filter((h) => h.type === "status" && h.to && statuses.includes(h.to)).map((h) => h.at.slice(0, 10));
+}
+
+/**
+ * Who owned the enquiry at a moment (ISO date or date-time), from its "assigned" events. Enquiries from before
+ * owner changes were logged fall back to the current owner.
+ */
+export function ownerAt(e: Pick<Enquiry, "history" | "assignedTo">, at: string): string {
+  const changes = e.history.filter((h) => h.type === "assigned").sort((a, b) => a.at.localeCompare(b.at));
+  if (!changes.length) return e.assignedTo;
+  let owner = changes[0].previousAssignee ?? e.assignedTo;
+  for (const c of changes) {
+    if (c.at.slice(0, at.length) > at) break;
+    owner = c.assignee ?? "";
+  }
+  return owner;
+}
 
 export const padRevision = (r: number) => String(r).padStart(2, "0");

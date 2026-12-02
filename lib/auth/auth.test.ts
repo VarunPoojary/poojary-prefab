@@ -94,7 +94,7 @@ describe("navigation", () => {
   });
 
   it("shows Employees to admins only", () => {
-    expect(visibleNavItems({ role: "admin" }).map((i) => i.key)).toEqual(["overview", "my-tasks", "enquiries", "clients", "quotations", "projects", "design", "factory-dashboard", "site-dashboard", "employees", "attendance", "payroll", "expenses", "vendors", "inventory", "settings"]);
+    expect(visibleNavItems({ role: "admin" }).map((i) => i.key)).toEqual(["overview", "my-tasks", "sales-dashboard", "enquiries", "clients", "quotations", "projects", "design", "factory-dashboard", "site-dashboard", "employees", "attendance", "payroll", "expenses", "vendors", "inventory", "settings"]);
     expect(visibleNavItems({ role: "accountant" }).map((i) => i.key)).toEqual(["payroll", "expenses", "vendors"]);
     expect(homeFor({ role: "accountant" })).toBe("/payroll");
     expect(homeFor({ role: "staff" })).toBe("/quotations");

@@ -5,7 +5,7 @@ import { Button, Card, NumberField, Select, TextArea, TextField } from "@/compon
 import { ATTACHMENT_ACCEPT, BUILDING_TYPES, CONTACT_ROLES, LEAD_SOURCES, MAX_ATTACHMENT_BYTES, SCOPES, labelOf } from "@/lib/crm/config";
 import { useUsers } from "@/lib/crm/hooks";
 import { validateEnquiry } from "@/lib/crm/rules";
-import type { Attachment, Client, EnquiryInput } from "@/lib/crm/types";
+import type { Attachment, Client, Enquiry, EnquiryInput } from "@/lib/crm/types";
 import { formatBytes, todayLocalIso } from "@/lib/format";
 import { FileLink } from "@/components/files/Files";
 import { uploadFile } from "@/lib/files";
@@ -20,6 +20,8 @@ export function emptyEnquiryInput(client: Client, assignedTo = ""): EnquiryInput
     clientId: client.id,
     contactId: (client.contacts.find((c) => c.primary) ?? client.contacts[0])?.id ?? "",
     enquiryDate: todayLocalIso(),
+    receivedTime: nowLocalTime(),
+    firstContactAt: "",
     projectName: "",
     siteLocation: "",
     buildingType: "",
@@ -34,6 +36,17 @@ export function emptyEnquiryInput(client: Client, assignedTo = ""): EnquiryInput
     expectedDecisionDate: "",
     notes: "",
   };
+}
+
+const nowLocalTime = () => {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+
+/** The form fields of a saved enquiry. */
+export function toEnquiryInput(e: Enquiry): EnquiryInput {
+  const { clientId, contactId, enquiryDate, receivedTime = "", firstContactAt = "", projectName, siteLocation, buildingType, buildingTypeOther, scope, scopeOther, size, description, leadSource, leadSourceOther, assignedTo, expectedDecisionDate, notes } = e;
+  return { clientId, contactId, enquiryDate, receivedTime, firstContactAt, projectName, siteLocation, buildingType, buildingTypeOther, scope, scopeOther, size, description, leadSource, leadSourceOther, assignedTo, expectedDecisionDate, notes };
 }
 
 /** Compresses the file on the device (unless keepOriginal), checks the limit on the result, stores it. */
@@ -156,6 +169,20 @@ export function EnquiryForm({
             onChange={(v) => set({ contactId: v })}
           />
           <TextField label="Enquiry date" type="date" required value={f.enquiryDate} onChange={(v) => set({ enquiryDate: v })} />
+          <TextField
+            label="Received at"
+            type="time"
+            hint="Time the enquiry came in"
+            value={f.receivedTime ?? ""}
+            onChange={(v) => set({ receivedTime: v })}
+          />
+          <TextField
+            label="First contacted"
+            type="datetime-local"
+            hint="First call or reply to the client"
+            value={f.firstContactAt ?? ""}
+            onChange={(v) => set({ firstContactAt: v })}
+          />
           <TextField
             label="Expected decision date"
             type="date"

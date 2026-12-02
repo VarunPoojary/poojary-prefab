@@ -17,6 +17,7 @@ export const ADMIN_ROLE = "admin";
 /** Pages a role can be given. Employees and Settings are Admin-only. */
 export const ASSIGNABLE_PAGES = [
   { key: "overview", label: "Company overview", hint: "Whole-company dashboard without money (Admin also sees money)" },
+  { key: "sales-dashboard", label: "Sales dashboard", hint: "Enquiries, quotations, orders won and lost, and the sales team's figures (Admin also sees money)" },
   { key: "enquiries", label: "Enquiries", hint: "Track enquiries to a win or loss" },
   { key: "clients", label: "Clients", hint: "Client list and contacts" },
   { key: "quotations", label: "Quotation Maker", hint: "Create and download quotations" },

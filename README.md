@@ -6,6 +6,7 @@ A web app for running Poojary Prefab Pvt. Ltd.: from the first client enquiry, t
 | Module | ☰ Menu | Who can use it | What it does |
 |---|---|---|---|
 | Overview | Overview | Admin (with money); roles given *Company overview* (no money) | The whole company on one page: what needs attention, money in / out and owed, project delivery, factory, sales, people, stores; monthly targets and a printable report |
+| Sales dashboard | Sales dashboard | Admin (with money); roles given *Sales dashboard* (no money) | The sales team on one page: enquiries to chase, enquiries received, quotations sent, orders won and lost, win rate, response time, pipeline by stage, 12-month trend, team table, lead sources, lost reasons, what we sell, new and repeat clients |
 | Quotation Maker | Quotation Maker | Admin, Staff | Step-by-step quotation form with live preview and PDF on the letterhead |
 | CRM | Enquiries, Clients | Admin, Staff | Clients with contacts; enquiries from first call to Finalised / Declined |
 | Projects | Projects, My tasks | Admin, Staff (own team) | Auto-created from Finalised enquiries; details, money, progress, timeline |
@@ -33,7 +34,7 @@ A web app for running Poojary Prefab Pvt. Ltd.: from the first client enquiry, t
    [CRM](#3-crm--clients--enquiries) · [Projects](#4-projects) · [Attendance](#5-attendance) ·
    [Expenses](#6-expenses) · [Payroll](#7-payroll) · [Employees](#8-employees) · [Settings](#9-settings) ·
    [Notifications](#10-notifications-) · [Files](#11-files) · [Inventory](#12-inventory) · [Overview](#13-overview-owner-dashboard) ·
-   [Vendors](#14-vendors)
+   [Vendors](#14-vendors) · [Sales dashboard](#15-sales-dashboard)
 5. [Sanity test flows](#sanity-test-flows) – step-by-step test cases for every module
 6. [Architecture & data](#architecture--data)
 7. [Where to change things](#where-to-change-things)
@@ -123,7 +124,7 @@ What the demo data contains (dates are relative to today):
 ## Roles & permissions
 
 **Custom roles.** Admins manage roles in **Settings → Roles and access**: add, rename or delete a role and tick the
-pages it can open (Company overview, Enquiries, Clients, Quotation Maker, Projects, Factory dashboard, Site dashboard,
+pages it can open (Company overview, Sales dashboard, Enquiries, Clients, Quotation Maker, Projects, Factory dashboard, Site dashboard,
 Design, My tasks, Attendance, Payroll, Expenses, Inventory, Vendors). Give a
 person a role on their employee page → **Application login → Role**.
 
@@ -146,7 +147,9 @@ person a role on their employee page → **Application login → Role**.
   total), also on projects whose team it is not on. Other stages, names, weights and dates stay with the project's
   team. For a factory manager, create a role such as "Factory head" with the Factory dashboard page;
   a role with **Company overview** sees the Overview without any money (no ₹ figures, payroll or expenses) and lands
-  on it after sign-in – for a general manager.
+  on it after sign-in – for a general manager;
+  a role with **Sales dashboard** sees the Sales dashboard with counts only (no ₹ figures) – for a sales head. New
+  setups give it to Admin only.
 - Everything marked Admin-only below stays Admin-only for every custom role.
 - A role still given to a login can't be deleted; change those people's role first.
 
@@ -192,7 +195,12 @@ admins and roles with the Payroll page (needs `20261128000000_custom_roles.sql`)
   applies straight away.
 - After sign-in: Admin (and roles with *Company overview*) land on the **Overview**; Staff land on **Quotations**; the
   Accountant lands on **Payroll**.
-- **☰** (top-left) opens the module menu (only the modules the user may open). The top bar shows the current module,
+- **☰** (top-left) opens the module menu (only the modules the user may open). Overview and My tasks sit at the top;
+  the rest are in sections – **Sales** (Sales dashboard, Enquiries, Clients, Quotation Maker), **Projects** (Projects,
+  Design, Factory dashboard, Site dashboard), **People** (Employees, Attendance, Payroll), **Purchase & accounts**
+  (Expenses, Vendors, Inventory) and **Admin** (Settings). Sections with nothing the user may open are left out. Click
+  a section heading to open or close it; the section of the page you are on starts open, and the browser remembers
+  what you opened or closed (`nav.openGroups` in localStorage). The top bar shows the current module,
   the 🔔 bell and the avatar menu (**My account**, **Log out**). Opening a page you can't use shows *No access*.
 - **My account** (`/account`): your details, previous sign-in, change password.
 
@@ -215,6 +223,9 @@ admins and roles with the Payroll page (needs `20261128000000_custom_roles.sql`)
   8. **Review & Download** – summary, checks (missing fields), file name and **Download PDF**.
 - **Autosave** about 1.5 s after typing stops (status in the header); **Save** saves at once.
 - **Draft / Final** status in the header; editing a Final quotation suggests creating a new revision.
+- **Validity:** a Final quotation's last valid day is its date + the validity days (Terms step). In the list and on the
+  enquiry page it shows **Expires in n days** (amber, 7 days or less) or **Expired** (red); quotations that became a
+  project don't.
 - **Live preview** (wide screens) updates as you type and scrolls to the section of the step you open.
 - **PDF**: A4 on the company letterhead – header, footer band flush with the page bottom and watermark on every page.
 - **Link to an enquiry**: from the Review step, the enquiry page, or the list. Each enquiry numbers its quotations
@@ -230,7 +241,16 @@ admins and roles with the Payroll page (needs `20261128000000_custom_roles.sql`)
 - **Enquiries** (`/enquiries`): **+ New enquiry** picks (or creates) the client, then the requirement (project, site,
   building type, scope, size, expected decision, assigned to, attachments). Numbered `ENQ-<year>-<nnnn>`.
   The list has status chips with counts, filters (status, client, dates, lead source, assignee, *Needs follow-up*),
-  search and sorting.
+  search and sorting. Links can preselect filters: `?status=quotation_sent,revision_sent`, `?assignedTo=<employee id>`,
+  `?followUp=1` (used by the dashboards).
+- **Response time:** the enquiry form has **Received at** (time the enquiry came in; a new enquiry fills in the time
+  now) and **First contacted** (date and time of the first call or reply; can't be before it came in). On an open
+  enquiry without it, *Contacted the client? Record it now* stamps the current time. The Sales dashboard averages the
+  hours between the two and flags new enquiries not contacted within 24 hours.
+- **Owner changes are logged:** setting or changing *Assigned to* (on the form, or when reassigning a leaving
+  employee's enquiries) adds *Assigned to X (was Y)* to the timeline, so orders and losses are credited to whoever
+  owned the enquiry on that day. Changes made before this log existed aren't known; those enquiries count for their
+  current owner.
 - **Statuses:** Enquiry → Quotation Created → Quotation Sent → Revision Requested → Revision Created → Revision Sent,
   plus Follow-up and On hold (with a follow-up date), and the closed statuses:
   - **Finalised** – needs the accepted quotation and the PO / LOI number and date; creates the project.
@@ -605,7 +625,8 @@ block links into the module where you act. Calculations are pure and unit-tested
 - **Factory and sites** – steel finished per week vs the rate needed, pending work per process, and the site counts
   (behind, not updated, people on site, late with no reason).
 - **Sales pipeline** – open enquiries by stage with the latest quoted value; won / lost in the period, win rate, days
-  from enquiry to order, why we lost; where enquiries come from (and what they won); follow-ups due.
+  from enquiry to order, why we lost; where enquiries come from (and what they won); follow-ups due. The full picture
+  is on the [Sales dashboard](#15-sales-dashboard).
 - **People** – attendance today (present, absent, not logged, holiday, casual; per place), % of staff present over
   30 days, headcount by department, joiners / leavers; payroll this month, last month paid / due, advances to recover.
 - **Stores** – material below minimum and tools to bring back.
@@ -645,6 +666,40 @@ and expenses add up per vendor instead of per spelling.
   the existing vendor they match, or a new one (category *Other*; editable name). Untick people and one-off payees;
   *Import* creates the vendors and links those entries.
 
+### 15. Sales dashboard
+
+`/sales` (☰ → Sales → *Sales dashboard*) – how the sales team is doing and which enquiries need chasing today. Built
+only from Enquiries, Clients and the Quotation Maker; calculations are pure and unit-tested in `lib/sales/`.
+
+- **Controls:** *Period* (as on the Overview: this / last month, this quarter, this / last financial year), *Salesperson*
+  (whole team, one person, or Unassigned), *Targets* (Admin), *Print report*. Period and person are kept in the link
+  (`/sales?period=this_fy&owner=u_priya`), so a view can be shared.
+- **Who gets the credit:** enquiries received, the open pipeline and the reminders follow the **current** owner;
+  quotations sent and orders won or lost go to whoever **owned the enquiry on that day** (from the owner-change log).
+- **Values** (Admin only) are **before GST**: the accepted quotation for orders, otherwise the latest revision – the
+  same basis as project order values. Other roles see counts only. Projects created by hand (no enquiry) are not
+  counted as orders here.
+- **Needs chasing** – each group lists the enquiries themselves (first 4, linked): new enquiries **not contacted**
+  within 24 hours (only enquiries saved with a received time), quotations **expired or expiring** within 7 days,
+  **follow-ups due** (7 days without an update, or the on-hold date has come), **waiting for a quotation** 3+ days,
+  **quotation sent, no reply** for 7+ days, **decision date passed**, **unassigned**.
+- **Headline numbers** (each ▲ / ▼ against the previous period): *Enquiries received*, *Quotations sent* (each send
+  of a quotation or revision), *Orders won* (value and count; bar against Settings → Targets → orders per month ×
+  months), *Lost*, *Win rate* (won ÷ (won + lost), decided in the period), *Open pipeline* (today), *Avg first
+  response* (hours from received to first contact), *New clients*. Each opens the matching Enquiries list.
+- **From enquiry to order** – what happened to the period's enquiries: received → quotation sent → won / lost / still
+  open, with the % of each; average days from enquiry to the first quotation and to the order.
+- **Open pipeline** – today's open enquiries by stage (New enquiry, Quotation ready, Quotation sent, Revision asked,
+  On hold) with the quoted value and how many are **stuck** (no status change for 30+ days); each stage opens the list.
+- **Last 12 months** – enquiries received and orders won per month.
+- **Team** – per salesperson: open now, received, quotations sent, won (and value), lost, win rate, follow-ups due,
+  average first response, average days to the first quotation. Click a name to filter the page to that person.
+- **Where enquiries come from** (lead source: received, won, win rate, value), **Why we lose** (reasons, and the
+  competitors named), **What we sell** (building type and scope: received, won, value; area won in ft²),
+  **Clients** (new clients and who added them, orders from new vs repeat clients, top 5 clients by orders won), and
+  the **last 10 wins and losses**.
+- **Access:** Admin by default. Give other roles the *Sales dashboard* page in Settings → Roles (they see no ₹).
+
 ---
 
 ## Sanity test flows
@@ -661,7 +716,7 @@ in as, the steps and the expected result (✅). To switch user: avatar → **Log
 | A2 | – | Sign in with a wrong password 5 times for `priya@poojary.net` | Error each time; then "locked until hh:mm" (15 min). (Use another user afterwards) |
 | A3 | – | Sign in as `kavita@poojary.net` / Staff@123 | "This login is disabled…" message |
 | A4 | – | Sign in as `sneha@poojary.net` / Staff@123 | Forced to *Change password*; after a valid new password → Quotations |
-| A5 | Admin | Open ☰ | Enquiries, Clients, Quotation Maker, Projects, My tasks, Attendance, Payroll, Expenses, Employees, Settings |
+| A5 | Admin | Open ☰ | Overview and My tasks on top, then sections Sales, Projects, People, Purchase & accounts, Admin; the section of the current page is open; clicking a heading opens / closes it and it stays so after a reload |
 | A6 | Staff (`priya@`) | Open ☰; then open `/employees`, `/settings`, `/payroll` | Menu without Attendance / Payroll / Expenses / Employees / Settings; each URL shows *No access* |
 | A7 | Staff (`staff@`) | Open ☰ | Includes **Attendance** (she is the office supervisor) |
 | A8 | Accountant | Sign in as `accounts@poojary.net` | Lands on **Payroll**; ☰ shows only Payroll and Expenses; `/quotations` and `/projects` show *No access* |
@@ -871,6 +926,14 @@ in as, the steps and the expected result (✅). To switch user: avatar → **Log
 | K36 | Admin | Inventory → *Adjust stock* → reason *Returned to vendor*, −2 screws, no vendor → save | "Choose the vendor the material went back to."; with a vendor it saves and shows on the vendor's history as *Returned to vendor* |
 | K37 | Admin | Nagpur → Expenses → *+ Add expense* → Paid to: type "Tea stall" → *Use "Tea stall" as a one-off payee*; *Change* → pick Sai Krupa Cranes; save as Accepted | Both work; Sai Krupa's page lists the expense with its due date (7 days credit) and adds it to Unpaid |
 | K38 | Admin, then Priya | Settings → Roles → give *Staff* the *Vendors* page → sign in as Priya → Vendors and a vendor page | No ₹ figures, no Spent / Unpaid columns, no PAN or bank details, no Import button; Add vendor works |
+| K39 | Admin | ☰ → Sales → *Sales dashboard*; period *This financial year* | *Needs chasing* lists enquiries (follow-ups due, waiting for a quotation, expired quotations…); 8 headline numbers with ▲ / ▼; funnel, pipeline, 12-month chart, team table and the breakdowns are filled |
+| K40 | Admin | Salesperson → *Priya Deshmukh* | Link becomes `/sales?…owner=u_priya`; the numbers match Priya's row in the Team table; *Needs chasing* shows only her enquiries |
+| K41 | Admin | Click a pipeline stage, then the *Orders won* tile | Enquiries list opens with those statuses (and the person) already filtered |
+| K42 | Admin | + New enquiry (Received at filled in, First contacted empty) with the enquiry date 2 days ago → Sales dashboard | It is under *New enquiries not contacted*; on the enquiry → *Record it now* → it leaves that group and *Avg first response* shows hours |
+| K43 | Admin | Edit an open enquiry of Priya's → Assigned to *Rahul Jadhav* → save | Timeline shows *Assigned to Rahul Jadhav (was Priya Deshmukh)*; on the Sales dashboard it moves to Rahul's *Open now* |
+| K44 | Admin | Quotation Maker list | Final quotations past their validity show *Expired*, those ending within 7 days *Expires in n days*; ones that became a project show neither |
+| K45 | Admin, then Priya | Settings → Roles → tick *Sales dashboard* for Staff → sign in as Priya → `/sales` | Opens; counts only, no ₹ figures or top clients |
+| K46 | Admin | Sales dashboard → *Print report* | A4 preview with the company name, period and person on top, no buttons or menu |
 
 ### L. Phone checks (narrow window ≈ 390 px or a real phone)
 
@@ -995,6 +1058,12 @@ Suggested tables: `quotations`, `clients`, `client_contacts`, `enquiries`, `enqu
 | Overview figures, periods (financial year), attention rules, billing-lag threshold | `lib/overview/build.ts`, `lib/overview/periods.ts` |
 | Overview screen and its charts | `components/overview/` (page, sections, charts) |
 | Monthly targets | Settings → Targets (`settings.targets`) |
+| Sales dashboard figures, attention rules and thresholds (stuck 30 days, quote wait 3 days, no reply 7 days, contact 24 h) | `lib/sales/build.ts` (view types in `lib/sales/types.ts`) |
+| Sales dashboard screen | `components/dashboards/SalesDashboard.tsx` |
+| Data the Sales dashboard reads (enquiries, clients, linked quotations with values before GST) | `salesData()` in `lib/crm/session-repo.ts` |
+| Status dates, owner on a given day, response time | `statusReachedOn`, `ownerAt`, `responseHours` in `lib/crm/rules.ts` |
+| Quotation validity end date and the Expired badge | `validUntil` in `lib/data/summary.ts`, `ValidityBadge` in `components/crm/ClientDetail.tsx` |
+| ☰ menu sections (names, order) | `NAV_GROUPS` and `group` on each item in `lib/navigation.ts` |
 | Vendor rules (codes, PAN / IFSC / GSTIN checks, duplicates, due dates, grouping of past names) | `lib/vendors/rules.ts` |
 | Who can see / edit vendors, bank details and money; vendor figures and import | `lib/vendors/local-repo.ts` |
 | Vendor screens and the vendor picker used by Inventory and Expenses | `components/vendors/` (`bits.tsx` has `VendorPicker`) |

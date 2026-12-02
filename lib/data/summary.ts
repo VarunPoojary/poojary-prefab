@@ -3,6 +3,14 @@ import { createQuotation } from "@/lib/defaults";
 import type { Quotation } from "@/lib/types";
 import type { ListParams, QuotationRecord, QuotationSummary } from "./types";
 
+/** Last valid day of an offer: its date plus the validity days (yyyy-mm-dd); null without both. */
+export function validUntil(date: string, days: number | null | undefined): string | null {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || days === null || days === undefined || !Number.isFinite(days)) return null;
+  const [y, m, d] = date.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + Math.max(0, Math.round(days))));
+  return t.toISOString().slice(0, 10);
+}
+
 export function toSummary(r: QuotationRecord): QuotationSummary {
   const q = r.data;
   return {
@@ -22,6 +30,7 @@ export function toSummary(r: QuotationRecord): QuotationSummary {
     enquiryNumber: r.enquiryNumber ?? null,
     enquiryRevision: r.enquiryRevision ?? null,
     sentAt: r.sentAt ?? null,
+    validUntil: validUntil(q.meta.date, q.terms?.params?.validityDays),
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };

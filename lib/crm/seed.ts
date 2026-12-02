@@ -378,6 +378,14 @@ const ENQUIRIES: EnquirySeed[] = [
 
 // The local calendar date (as todayIso), not UTC: in India a UTC date is still yesterday until 5:30 AM.
 const dateOnly = (t: number) => todayIso(t);
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const localTime = (t: number) => {
+  const d = new Date(t);
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+};
+const localDateTime = (t: number) => `${dateOnly(t)}T${localTime(t)}`;
+/** Demo response times (hours to the first call); the newest untouched enquiry has none yet. */
+const responseHoursFor = (i: number) => [2, 5, 1, 26, 3, 8, 4, 30, 6, 2, 12][i % 11];
 
 export function seedEnquiries(now: number): Enquiry[] {
   const numbers = seedEnquiryNumbers(now);
@@ -386,6 +394,9 @@ export function seedEnquiries(now: number): Enquiry[] {
     let status: EnquiryStatus = "enquiry";
     const history: EnquiryEvent[] = [
       { id: `ev_${s.id}_0`, at: new Date(created).toISOString(), userId: "u_admin", type: "created", to: "enquiry" },
+      ...(s.assignedTo
+        ? [{ id: `ev_${s.id}_a`, at: new Date(created).toISOString(), userId: "u_admin", type: "assigned" as const, assignee: s.assignedTo, previousAssignee: "" }]
+        : []),
     ];
     let last = created;
     s.steps.forEach(([hoursAgo, ev], j) => {
@@ -402,6 +413,8 @@ export function seedEnquiries(now: number): Enquiry[] {
       clientId: s.clientId,
       contactId: s.contactId,
       enquiryDate: dateOnly(created),
+      receivedTime: localTime(created),
+      firstContactAt: s.steps.length || s.followUpToday ? localDateTime(Math.min(now, created + responseHoursFor(i) * HOUR)) : "",
       projectName: s.projectName,
       siteLocation: s.siteLocation,
       buildingType: s.buildingType,

@@ -11,7 +11,7 @@ import { useClient, useEnquiries, useLinkedQuotations, useSetClientActive } from
 import { useProjects } from "@/lib/projects/hooks";
 import { ProjectStatusBadge } from "@/components/projects/bits";
 import { formatPhone } from "@/lib/crm/rules";
-import { formatDate } from "@/lib/format";
+import { formatDate, todayLocalIso } from "@/lib/format";
 import { formatRupee } from "@/lib/money";
 import { ClientForm } from "./ClientForm";
 import { EmptyState, InfoRow, LoadingRows, PageContainer, PageHeader, StatusBadge, useUserName } from "./ui";
@@ -185,6 +185,23 @@ export function QuoteStatus({ status, sentAt }: { status: "draft" | "final"; sen
       ? ["Final", "bg-emerald-100 text-emerald-800"]
       : ["Draft", "bg-amber-100 text-amber-800"];
   return <span className={`rounded-lg px-2 py-0.5 text-[11px] font-semibold ${cls}`}>{label}</span>;
+}
+
+/** "Expired" / "Expires soon" for a final quotation, from its validity end date; nothing while comfortably valid. */
+export function ValidityBadge({ validUntil, today = todayLocalIso() }: { validUntil: string | null; today?: string }) {
+  if (!validUntil) return null;
+  const days = Math.round((Date.parse(validUntil) - Date.parse(today)) / 86_400_000);
+  if (days > 7) return null;
+  const expired = days < 0;
+  return (
+    <span
+      data-testid="validity-badge"
+      title={`Valid until ${formatDate(validUntil)}`}
+      className={`rounded-lg px-2 py-0.5 text-[11px] font-semibold ${expired ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-800"}`}
+    >
+      {expired ? "Expired" : days === 0 ? "Expires today" : `Expires in ${days} day${days === 1 ? "" : "s"}`}
+    </span>
+  );
 }
 
 export function NotFound({ what }: { what: string }) {

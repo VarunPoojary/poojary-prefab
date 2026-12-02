@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/components/Providers";
 import { Button } from "@/components/ui/fields";
 import { LinkToEnquiryDialog } from "@/components/crm/LinkEnquiryCard";
+import { ValidityBadge } from "@/components/crm/ClientDetail";
 import { Modal, OptionsMenu } from "@/components/ui/overlays";
 import { quotationRepo, type ListParams, type QuotationSummary, type SortKey } from "@/lib/data";
 import {
@@ -349,7 +350,10 @@ export function Dashboard() {
                         {formatRupee(s.grandTotal)}
                       </td>
                       <td className="px-4 py-3">
-                        <StatusBadge status={s.status} />
+                        <span className="inline-flex flex-wrap gap-1">
+                          <StatusBadge status={s.status} />
+                          {s.status === "final" && !projectByQuote?.has(s.id) ? <ValidityBadge validUntil={s.validUntil} /> : null}
+                        </span>
                       </td>
                       <td className="hidden whitespace-nowrap px-4 py-3 text-xs text-slate-500 xl:table-cell">{relativeTime(s.updatedAt)}</td>
                       <td className="px-2 py-3">
@@ -368,6 +372,7 @@ export function Dashboard() {
                           {s.offerNo} <span className="text-slate-400">/ {s.revision}</span>
                         </span>
                         <StatusBadge status={s.status} />
+                        {s.status === "final" && !projectByQuote?.has(s.id) ? <ValidityBadge validUntil={s.validUntil} /> : null}
                       </div>
                       <div className="truncate text-sm text-slate-800">{s.client}</div>
                       <div className="truncate text-xs text-slate-500">{s.subject}</div>
