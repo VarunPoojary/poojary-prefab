@@ -7,7 +7,7 @@ import { COMPANY } from "@/config/company";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { PASSWORD_MIN_LENGTH } from "@/lib/employees/config";
 import { validatePassword } from "@/lib/employees/rules";
-import { safeNext } from "@/lib/navigation";
+import { homeFor, safeNext } from "@/lib/navigation";
 
 const inputCls =
   "h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 outline-none transition-[border-color,box-shadow] focus:border-red-700 focus:ring-3 focus:ring-red-700/10 sm:text-sm";
@@ -89,7 +89,8 @@ export function ForcedPasswordChange() {
   const params = useSearchParams();
   const toast = useToast();
   const { status, session, user, logout } = useAuth();
-  const next = safeNext(params.get("next"));
+  const nextParam = params.get("next");
+  const next = nextParam ? safeNext(nextParam) : homeFor(user);
 
   useEffect(() => {
     if (status === "anonymous") router.replace("/login");

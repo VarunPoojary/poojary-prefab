@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, EllipsisVertical, Plus, Scale } from "lucide-react";
+import { CalendarDays, Plus, Scale } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ErrorList, useUserName } from "@/components/crm/ui";
@@ -8,7 +8,7 @@ import { PhotoPicker, PhotoThumbs } from "@/components/files/Files";
 import { useToast } from "@/components/Providers";
 import { Button, Card, NumberField, Select, TextArea, TextField } from "@/components/ui/fields";
 import { Icon, STAGE_ICONS } from "@/components/ui/icons";
-import { Modal } from "@/components/ui/overlays";
+import { Modal, OptionsMenu } from "@/components/ui/overlays";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import type { PhotoRef } from "@/lib/files";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -602,36 +602,31 @@ function TaskRow({ project, stage, task, onOpen, onUpdate, onEdit }: { project: 
             </Button>
           ) : null}
           {active ? (
-            <details className="relative">
-              <summary aria-label={`More for ${task.name}`} className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-lg text-lg text-slate-500 hover:bg-slate-100 [&::-webkit-details-marker]:hidden">
-                <Icon icon={EllipsisVertical} size={16} />
-              </summary>
-              <div className="absolute right-0 z-20 mt-1 w-44 rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
-                <button type="button" className="block w-full px-3 py-2 text-left text-sm hover:bg-slate-50" onClick={onEdit}>
-                  Edit task
-                </button>
-                <button
-                  type="button"
-                  className="block w-full px-3 py-2 text-left text-sm hover:bg-slate-50"
-                  onClick={() => {
-                    if (task.blocked) return block.mutate(null, { onSuccess: () => toast("Task unblocked") });
+            <OptionsMenu
+              label={`More for ${task.name}`}
+              items={[
+                { label: "Edit task", onSelect: onEdit },
+                {
+                  label: task.blocked ? "Unblock" : "Mark blocked…",
+                  onSelect: () => {
+                    if (task.blocked) return void block.mutate(null, { onSuccess: () => toast("Task unblocked") });
                     const reason = window.prompt("Why is this task blocked?");
                     if (reason !== null) block.mutate(reason, { onSuccess: () => toast("Task marked blocked"), onError: (e) => toast(e.message, "error") });
-                  }}
-                >
-                  {task.blocked ? "Unblock" : "Mark blocked…"}
-                </button>
-                {user?.role === "admin" ? (
-                  <button
-                    type="button"
-                    className="block w-full px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50"
-                    onClick={() => window.confirm(`Delete “${task.name}”? Its update history stays in the timeline.`) && del.mutate(undefined, { onSuccess: () => toast("Task deleted") })}
-                  >
-                    Delete task
-                  </button>
-                ) : null}
-              </div>
-            </details>
+                  },
+                },
+                ...(user?.role === "admin"
+                  ? [
+                      {
+                        label: "Delete task",
+                        danger: true,
+                        onSelect: () =>
+                          void (window.confirm(`Delete “${task.name}”? Its update history stays in the timeline.`) &&
+                            del.mutate(undefined, { onSuccess: () => toast("Task deleted") })),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           ) : null}
         </div>
       </div>

@@ -70,11 +70,14 @@ export function AppShellClient({ children }: { children: React.ReactNode }) {
     }
   }, [status, pathname, router]);
 
-  // Users who can't open the default page (Accountant) land on their first menu page instead.
+  // "/" opens the user's own start page. Users who can't open the default page (Accountant) land there too;
+  // users who can (Admin, whose start page is the Overview) stay on Quotations when they chose it from the menu.
   const home = homeFor(user, { supervisor });
+  const canOpenDefault = canAccessPath(user, DEFAULT_ROUTE, { supervisor });
   useEffect(() => {
-    if (status === "authenticated" && pathname === DEFAULT_ROUTE && home !== DEFAULT_ROUTE) router.replace(home);
-  }, [status, pathname, home, router]);
+    if (status !== "authenticated") return;
+    if (pathname === "/" || (pathname === DEFAULT_ROUTE && !canOpenDefault && home !== DEFAULT_ROUTE)) router.replace(home);
+  }, [status, pathname, home, canOpenDefault, router]);
 
   useEffect(() => {
     if (session?.mustChangePassword) router.replace(`/change-password?next=${encodeURIComponent(pathname)}`);

@@ -5,15 +5,19 @@ import { useEffect, useRef, useState } from "react";
 import { COMPANY } from "@/config/company";
 import { authService } from "@/lib/auth";
 import { useAuth } from "@/lib/auth/AuthProvider";
-import { safeNext } from "@/lib/navigation";
+import { homeFor, safeNext } from "@/lib/navigation";
+import type { User } from "@/lib/auth/types";
 
+/** The page asked for in ?next=, else the user's own start page. */
+const destination = (next: string | null, user: Pick<User, "role"> | null) => (next ? safeNext(next) : homeFor(user));
 
 export function LoginScreen() {
   const router = useRouter();
   const params = useSearchParams();
-  const next = safeNext(params.get("next"));
+  // With no ?next=, each user goes to their own start page (Admin: Overview; Staff: Quotations).
+  const nextParam = params.get("next");
   const signedOut = params.get("signedOut") === "1";
-  const { status, login } = useAuth();
+  const { status, user, login } = useAuth();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -22,8 +26,8 @@ export function LoginScreen() {
   const passwordRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (status === "authenticated") router.replace(next);
-  }, [status, next, router]);
+    if (status === "authenticated") router.replace(destination(nextParam, user));
+  }, [status, nextParam, user, router]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -32,8 +36,8 @@ export function LoginScreen() {
     if (!password) return setError("Enter your password.");
     setSubmitting(true);
     try {
-      await login(username, password);
-      router.replace(next);
+      const s = await login(username, password);
+      router.replace(destination(nextParam, s.user));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign in failed. Please try again.");
       setPassword("");

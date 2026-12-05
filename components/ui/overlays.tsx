@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { EllipsisVertical, X } from "lucide-react";
 import { Icon } from "./icons";
 
@@ -66,43 +67,120 @@ export interface MenuItem {
   disabled?: boolean;
 }
 
-/** Options button (vertical ellipsis) with a dropdown. */
+const MENU_WIDTH = 208; // w-52
+const MENU_GAP = 4;
+const EDGE = 8; // keep this far from the screen edges
+
+/**
+ * Options button (vertical ellipsis) with a dropdown.
+ * The dropdown is drawn on top of the page (not inside the list), so a card or scroll box never cuts it off.
+ * It opens below the button, or above it when there is no room below, and always stays on screen.
+ */
 export function OptionsMenu({ items, label }: { items: MenuItem[]; label: string }) {
-  const ref = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    const close = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) ref.current.open = false;
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+
+  const close = useCallback((focusButton = false) => {
+    setOpen(false);
+    setPos(null);
+    if (focusButton) buttonRef.current?.focus();
   }, []);
+
+  // Place the menu once it has been drawn and its height is known.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const b = buttonRef.current?.getBoundingClientRect();
+    const m = menuRef.current;
+    if (!b || !m) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const h = m.offsetHeight;
+    const below = b.bottom + MENU_GAP;
+    const above = b.top - MENU_GAP - h;
+    const top = below + h <= vh - EDGE || above < EDGE ? Math.max(EDGE, Math.min(below, vh - EDGE - h)) : above;
+    const left = Math.min(Math.max(EDGE, b.right - MENU_WIDTH), vw - EDGE - MENU_WIDTH);
+    setPos({ top, left });
+    m.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
+  }, [open]);
+
+  // Close on a click outside, Escape, scrolling (the button moves away) or resizing.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent | TouchEvent) => {
+      const t = e.target as Node;
+      if (!menuRef.current?.contains(t) && !buttonRef.current?.contains(t)) close();
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close(true);
+    const onScroll = (e: Event) => {
+      if (!menuRef.current?.contains(e.target as Node)) close();
+    };
+    const onResize = () => close();
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("touchstart", onDown);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onResize);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("touchstart", onDown);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [open, close]);
+
   return (
-    <details ref={ref} className="relative" onClick={(e) => e.stopPropagation()}>
-      <summary
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
         aria-label={label}
-        className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 [&::-webkit-details-marker]:hidden"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (open) close();
+          else setOpen(true);
+        }}
+        className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
       >
         <Icon icon={EllipsisVertical} />
-      </summary>
-      <div role="menu" className="absolute right-0 z-30 mt-1 w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-[0_8px_24px_rgba(0,0,0,0.08)]">
-        {items.map((it) => (
-          <button
-            key={it.label}
-            role="menuitem"
-            type="button"
-            disabled={it.disabled}
-            onClick={() => {
-              if (ref.current) ref.current.open = false;
-              it.onSelect();
-            }}
-            className={`flex h-9 w-full items-center rounded-lg px-3 text-left text-sm transition-colors disabled:opacity-40 ${
-              it.danger ? "text-red-700 hover:bg-red-50" : "text-slate-700 hover:bg-slate-100"
-            }`}
-          >
-            {it.label}
-          </button>
-        ))}
-      </div>
-    </details>
+      </button>
+      {open
+        ? createPortal(
+            <div
+              ref={menuRef}
+              role="menu"
+              aria-label={label}
+              // Clicks inside must not reach the row (React passes portal events up to the row's handlers).
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              style={{ top: pos?.top ?? 0, left: pos?.left ?? 0, visibility: pos ? "visible" : "hidden" }}
+              className="fixed z-50 max-h-[calc(100dvh-1rem)] w-52 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-[0_8px_24px_rgba(0,0,0,0.12)]"
+            >
+              {items.map((it) => (
+                <button
+                  key={it.label}
+                  role="menuitem"
+                  type="button"
+                  disabled={it.disabled}
+                  onClick={() => {
+                    close();
+                    it.onSelect();
+                  }}
+                  className={`flex h-10 w-full items-center rounded-lg px-3 text-left text-sm transition-colors disabled:opacity-40 sm:h-9 ${
+                    it.danger ? "text-red-700 hover:bg-red-50" : "text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  {it.label}
+                </button>
+              ))}
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
   );
 }
