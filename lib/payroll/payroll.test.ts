@@ -22,6 +22,9 @@ function setup(seed = false) {
   const crm = new SessionStorageCrmRepository({ storage: () => data, quotes, getActor: async () => actor.current!.id, latencyMs: 0 });
   const people = new PeopleStore(() => data);
   const settings = new SettingsStore(() => data);
+  // Payroll starts last month: the demo attendance goes back ~6 weeks, so early in a month it would
+  // otherwise reach two months back and every test would first have to close that month.
+  settings.write({ ...settings.read(), payroll: { startMonth: addMonths(monthOf(todayIso(clock.now)), -1) } });
   const notifications = new NotificationStore(() => data, () => clock.now);
   const getActor = async () => actor.current;
   const projects = new LocalProjectRepository({
