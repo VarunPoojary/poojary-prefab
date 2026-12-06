@@ -15,7 +15,7 @@ import type { VendorStore } from "@/lib/vendors/store";
 import type { InventoryRepository } from "./repository";
 import { STORE, TXN_KIND, balances, firstShortfall, fmtQty, formatItemCode, formatTxnCode, holdings, matchesTxn, placeFromKey, placeLabel, projectUsage, storeQty, validateTxn } from "./rules";
 import { seedInventory } from "./seed";
-import type { InventoryAccess, InventoryData, InventoryItem, InventoryTxn, ItemInput, ProjectInventory, TxnFilters, TxnInput } from "./types";
+import type { InventoryAccess, InventoryData, InventoryItem, InventoryTxn, ItemInput, ProjectInventory, TxnFilters, TxnInput, TxnLine } from "./types";
 
 export const INVENTORY_ITEMS_KEY = "pppl.inventory-items.v1";
 export const INVENTORY_TXNS_KEY = "pppl.inventory-txns.v1";
@@ -27,6 +27,14 @@ const newId = (p: string) => `${p}_${typeof crypto !== "undefined" && "randomUUI
 export interface Actor {
   id: string;
   role: Role;
+}
+
+export interface ChallanIssueInput {
+  challanId: string;
+  code: string;
+  date: string;
+  projectId: string;
+  lines: TxnLine[];
 }
 
 export interface LocalInventoryOptions {
@@ -225,6 +233,10 @@ export class LocalInventoryRepository implements InventoryRepository {
 
   async record(input: TxnInput): Promise<InventoryTxn> {
     const a = await this.editor();
+    return this.commit(input, a);
+  }
+
+  private commit(input: TxnInput, a: Actor): InventoryTxn {
     const items = this.items();
     const t: TxnInput = {
       ...input,
@@ -286,12 +298,85 @@ export class LocalInventoryRepository implements InventoryRepository {
     const cur = all.find((t) => t.id === id);
     if (!cur) throw new CrmNotFoundError("Inventory entry", id);
     if (cur.cancelled) throw new ValidationError(["This entry is already cancelled."]);
+    if (cur.challanId) throw new ValidationError([`This entry belongs to delivery challan ${cur.reference}: edit or delete the challan instead.`]);
     const next = { ...cur, cancelled: { by: a.id, at: this.iso(), reason: reason.trim() } };
     const after = all.map((t) => (t.id === id ? next : t));
     this.checkShortfall(after, this.items(), "Cancelling it would leave");
     this.saveTxns(after);
     if (cur.projectId) this.o.projects.appendEvents([{ projectId: cur.projectId, by: a.id, event: { type: "detail", text: `Inventory entry ${cur.code} cancelled: ${reason.trim()}`, source: { kind: "section", id: "inventory" } } }]);
     return clone(next);
+  }
+
+  /* ---------- delivery challans (the challan module checks access) ---------- */
+
+  /** Records the store issue for a delivery challan's stock lines. */
+  challanIssue(a: Actor, c: ChallanIssueInput): InventoryTxn {
+    return this.commit(
+      {
+        type: "issue",
+        date: c.date,
+        lines: c.lines,
+        from: STORE,
+        to: { kind: "site", projectId: c.projectId },
+        projectId: c.projectId,
+        party: "",
+        vendorId: null,
+        clientId: null,
+        reference: c.code,
+        reason: `Delivery challan ${c.code}`,
+        note: "",
+        attachment: null,
+        expectedReturn: null,
+        challanId: c.challanId,
+      },
+      a,
+    );
+  }
+
+  /** Changes a challan's issue in place (same entry code): new date, project or lines. */
+  reviseChallanIssue(a: Actor, txnId: string, c: ChallanIssueInput): InventoryTxn {
+    const all = this.txns();
+    const cur = all.find((t) => t.id === txnId);
+    if (!cur) throw new CrmNotFoundError("Inventory entry", txnId);
+    if (cur.cancelled) throw new ValidationError(["The stock entry of this challan was cancelled."]);
+    const items = this.items();
+    const next: InventoryTxn = {
+      ...cur,
+      date: c.date,
+      projectId: c.projectId,
+      to: { kind: "site", projectId: c.projectId },
+      lines: c.lines.map((l) => ({ itemId: l.itemId, qty: Number(l.qty) })),
+      reference: c.code,
+      reason: `Delivery challan ${c.code}`,
+    };
+    const open = (id: string) => {
+      const p = this.projects().find((x) => x.id === id);
+      return !!p && (p.status === "active" || p.status === "on_hold");
+    };
+    // The challan's own project may have closed since it was made; edits to it stay allowed.
+    const issues = validateTxn(next, { items, today: this.today(), openProject: (id) => open(id) || id === cur.projectId, reasons: this.reasons() });
+    if (issues.length) throw new ValidationError(issues);
+    const after = all.map((t) => (t.id === txnId ? next : t));
+    this.checkShortfall(after, items);
+    this.saveTxns(after);
+    if (next.projectId)
+      this.o.projects.appendEvents([
+        { projectId: next.projectId, by: a.id, event: { type: "detail", text: `Delivery challan ${c.code} updated: ${this.linesText(next, items)} (${next.code})`, source: { kind: "section", id: "inventory" } } },
+      ]);
+    this.lowStockNotices(all, after, items, next);
+    return clone(next);
+  }
+
+  /** Cancels a challan's issue (challan deleted, or no stock lines left): the stock goes back to the store. */
+  voidChallanIssue(a: Actor, txnId: string, reason: string): void {
+    const all = this.txns();
+    const cur = all.find((t) => t.id === txnId);
+    if (!cur || cur.cancelled) return;
+    const after = all.map((t) => (t.id === txnId ? { ...t, cancelled: { by: a.id, at: this.iso(), reason } } : t));
+    this.checkShortfall(after, this.items(), "Cancelling it would leave");
+    this.saveTxns(after);
+    if (cur.projectId)
+      this.o.projects.appendEvents([{ projectId: cur.projectId, by: a.id, event: { type: "detail", text: `Inventory entry ${cur.code} cancelled: ${reason}`, source: { kind: "section", id: "inventory" } } }]);
   }
 
   private checkShortfall(txns: InventoryTxn[], items: InventoryItem[], lead = "Not enough stock:") {

@@ -12,6 +12,19 @@ export const COMPANY = {
   email: "info@poojary.net",
   website: "www.poojary.net",
   signatory: { name: "Naresh S Poojary", designation: "Director" },
+  /** Tax details printed on delivery challans. */
+  tax: {
+    gstin: "27AAFCP4150N1Z4",
+    pan: "AAFCP4150N",
+    cinNo: "U45400PN2010PTC135723",
+    stateName: "Maharashtra",
+    stateCode: "27",
+  },
+  /** Address and contacts as printed on delivery challans. */
+  challan: {
+    addressLines: ["Gat Nos. 1424, Opp. Lohgaon Road,", "Wagholi, Pune."],
+    contact: "9764770700 / 9545550702",
+  },
   assets: {
     logo: "/brand/logo.jpg",
     logoMark: "/brand/logo-mark.png",

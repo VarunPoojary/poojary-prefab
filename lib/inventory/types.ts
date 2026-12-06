@@ -82,6 +82,8 @@ export interface InventoryTxn {
   attachment: PhotoRef | null;
   /** Moves to a site: when the units should be back. */
   expectedReturn: string | null;
+  /** Issues made by a delivery challan: edited and deleted through the challan, not here. */
+  challanId?: string | null;
   by: string;
   at: string;
   /** Admin cancel: the entry stays, struck through, and no longer counts. */

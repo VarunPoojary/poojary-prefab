@@ -126,7 +126,12 @@ export function TxnRow({ t, L, canCancel, onCancel, compact }: { t: InventoryTxn
             ) : null}
             {t.attachment ? <FileLink file={{ fileId: t.attachment.fileId, name: t.attachment.name }} className="text-xs" /> : null}
             {t.cancelled ? <span className="text-red-700">Cancelled: {t.cancelled.reason}</span> : null}
-            {canCancel && !t.cancelled && onCancel ? (
+            {t.challanId ? (
+              <Link href={`/challans/${t.challanId}`} className="font-medium text-red-700 hover:underline">
+                Challan {t.reference}
+              </Link>
+            ) : null}
+            {canCancel && !t.cancelled && !t.challanId && onCancel ? (
               <button type="button" onClick={() => onCancel(t)} className="inline-flex items-center gap-1 font-medium text-slate-600 hover:text-red-700">
                 <Icon icon={Ban} size={12} />
                 Cancel

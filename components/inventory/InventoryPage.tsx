@@ -262,7 +262,7 @@ export function InventoryPage() {
                 <Icon icon={ShoppingCart} />
                 Purchase
               </Button>
-              <Button onClick={() => setDialog({ type: "issue" })}>
+              <Button onClick={() => router.push("/challans/new")}>
                 <Icon icon={Truck} />
                 Issue to project
               </Button>
@@ -443,6 +443,8 @@ export function InventoryPage() {
           all={all}
           isAdmin={!!access?.isAdmin}
           onAction={(s) => {
+            // Issues to a project go out with a delivery challan.
+            if (s.type === "issue" && "itemId" in s && s.itemId) return router.push(`/challans/new?item=${s.itemId}`);
             setOpenItem(null);
             setDialog(s);
           }}

@@ -30,6 +30,7 @@ export const ASSIGNABLE_PAGES = [
   { key: "payroll", label: "Payroll", hint: "View payroll, give advances, record salary payments" },
   { key: "expenses", label: "Expenses", hint: "View all project expenses and record payments" },
   { key: "inventory", label: "Inventory", hint: "Company tools and material stock: purchases, sales, issues, moves" },
+  { key: "challans", label: "Delivery challans", hint: "Make and print delivery challans; their stock items are issued from the store" },
   { key: "vendors", label: "Vendors", hint: "Supplier list: add and edit vendors, their documents and history (bank details and spend need Expenses)" },
 ] as const;
 

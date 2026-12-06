@@ -2,6 +2,7 @@
 
 import { AlertTriangle, ArrowRightLeft, Truck, Undo2 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { EmptyState, LoadingRows } from "@/components/crm/ui";
 import { Button, Card } from "@/components/ui/fields";
@@ -19,6 +20,7 @@ export function ProjectInventory({ p }: { p: Project }) {
   const canEdit = !!data?.canEdit;
   const full = useInventoryData(canEdit);
   const L = useInventoryLabels(full.data?.items ?? data?.items ?? [], full.data?.projects ?? [{ id: p.id, code: p.code, name: p.name, status: p.status }]);
+  const router = useRouter();
   const [dialog, setDialog] = useState<TxnStart | null>(null);
   const open = p.status === "active" || p.status === "on_hold";
 
@@ -84,7 +86,7 @@ export function ProjectInventory({ p }: { p: Project }) {
         description="Bought straight to the site or issued from the store, less what came back."
         actions={
           canEdit && open ? (
-            <Button size="sm" onClick={() => setDialog({ type: "issue", projectId: p.id })}>
+            <Button size="sm" onClick={() => router.push(`/challans/new?project=${p.id}`)}>
               <Icon icon={Truck} size={14} />
               Issue material
             </Button>

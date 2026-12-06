@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Plus, Scale } from "lucide-react";
+import { CalendarDays, ChartGantt, List, Plus, Scale } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ErrorList, useUserName } from "@/components/crm/ui";
@@ -35,6 +35,7 @@ import {
 import type { NewTask, ProgressUpdate, Project, Stage, StageKey, Task } from "@/lib/projects/types";
 import { useList, useSettings } from "@/lib/settings/hooks";
 import { BehindFlag, ProgressBar, pctText } from "./bits";
+import { GanttChart } from "./Gantt";
 import { useManDays } from "@/lib/attendance/hooks";
 import { addDays, dayLabel, productivity } from "@/lib/attendance/rules";
 
@@ -794,7 +795,36 @@ function SiteLabourCard({ projectId }: { projectId: string }) {
   );
 }
 
-/** Progress tab: 6 stage cards → tasks → updates; phone-first. */
+type ProgressView = "list" | "gantt";
+
+/** List / Gantt chart switch for the Progress tab. */
+function ViewSwitch({ view, onChange }: { view: ProgressView; onChange: (v: ProgressView) => void }) {
+  const options: { value: ProgressView; label: string; icon: typeof List }[] = [
+    { value: "list", label: "List", icon: List },
+    { value: "gantt", label: "Gantt chart", icon: ChartGantt },
+  ];
+  return (
+    <div role="group" aria-label="Progress view" className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5" data-testid="progress-view">
+      {options.map((o) => {
+        const active = view === o.value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(o.value)}
+            className={`flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors ${active ? "bg-red-900 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+          >
+            <Icon icon={o.icon} size={14} />
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Progress tab: 6 stage cards → tasks → updates; phone-first. A switch shows the same as a Gantt chart. */
 export function ProjectProgress({ p }: { p: Project }) {
   const toast = useToast();
   const { user } = useAuth();
@@ -811,6 +841,28 @@ export function ProjectProgress({ p }: { p: Project }) {
   const supplyOnly = p.scope === "supply" && !erection.notApplicable && !erection.tasks.some((t) => t.completed > 0) && !dismissed && p.status === "active";
   const unplanned = p.stages.every((s) => !s.plannedEnd);
 
+  // List or Gantt chart; kept in the address (?view=gantt) so a reload or a shared link opens the same view.
+  const router = useRouter();
+  const pathname = usePathname();
+  const view: ProgressView = params.get("view") === "gantt" ? "gantt" : "list";
+  const setView = (v: ProgressView) => {
+    const q = new URLSearchParams(params.toString());
+    if (v === "gantt") q.set("view", "gantt");
+    else q.delete("view");
+    router.replace(`${pathname}?${q.toString()}`, { scroll: false });
+  };
+  // In the Gantt view the stage cards are not shown, so the task sheet opens from here.
+  const ganttStage = view === "gantt" ? p.stages.find((s) => s.key === params.get("stage")) : undefined;
+  const ganttTask = ganttStage?.tasks.find((t) => t.id === params.get("task"));
+  const openGanttTask = (stage: Stage | null, task: Task | null) => {
+    const q = new URLSearchParams(params.toString());
+    if (stage && task) {
+      q.set("stage", stage.key);
+      q.set("task", task.id);
+    } else q.delete("task");
+    router.replace(`${pathname}?${q.toString()}`, { scroll: false });
+  };
+
   return (
     <div className="space-y-4">
       {supplyOnly ? (
@@ -826,27 +878,37 @@ export function ProjectProgress({ p }: { p: Project }) {
           </span>
         </div>
       ) : null}
-      {isAdmin && p.status === "active" ? (
-        <div className="flex flex-wrap justify-end gap-2">
-          {unplanned ? <span className="mr-auto self-center text-sm text-amber-800">Stages have no planned dates yet – needed for behind-schedule checks.</span> : null}
-          <Button onClick={() => setDialog("dates")}><Icon icon={CalendarDays} size={14} className="mr-1 inline-block align-[-2px]" />Plan stage dates</Button>
-          <Button onClick={() => setDialog("weights")}><Icon icon={Scale} size={14} className="mr-1 inline-block align-[-2px]" />Edit weights</Button>
-        </div>
-      ) : null}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        {p.stages.map((s) => (
-          <StageCard
-            key={s.key}
-            project={p}
-            stage={s}
-            open={openStage === s.key}
-            onToggle={() => setOpenStage(openStage === s.key ? null : s.key)}
-            updates={updates}
-            weight={weights[s.key]}
-            hasDelay={delays.some((d) => d.stageKey === s.key && d.plannedEnd === s.plannedEnd)}
-          />
-        ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <ViewSwitch view={view} onChange={setView} />
+        {isAdmin && p.status === "active" ? (
+          <>
+            {unplanned ? <span className="self-center text-sm text-amber-800">Stages have no planned dates yet – needed for behind-schedule checks.</span> : null}
+            <div className="ml-auto flex flex-wrap justify-end gap-2">
+              <Button onClick={() => setDialog("dates")}><Icon icon={CalendarDays} size={14} className="mr-1 inline-block align-[-2px]" />Plan stage dates</Button>
+              <Button onClick={() => setDialog("weights")}><Icon icon={Scale} size={14} className="mr-1 inline-block align-[-2px]" />Edit weights</Button>
+            </div>
+          </>
+        ) : null}
       </div>
+      {view === "gantt" ? (
+        <GanttChart project={p} updates={updates} onOpenTask={openGanttTask} />
+      ) : (
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          {p.stages.map((s) => (
+            <StageCard
+              key={s.key}
+              project={p}
+              stage={s}
+              open={openStage === s.key}
+              onToggle={() => setOpenStage(openStage === s.key ? null : s.key)}
+              updates={updates}
+              weight={weights[s.key]}
+              hasDelay={delays.some((d) => d.stageKey === s.key && d.plannedEnd === s.plannedEnd)}
+            />
+          ))}
+        </div>
+      )}
+      {ganttStage && ganttTask ? <TaskSheet project={p} stage={ganttStage} task={ganttTask} onClose={() => openGanttTask(null, null)} /> : null}
       <SiteLabourCard projectId={p.id} />
       <Card title="Planned vs actual progress">
         <SCurveChart project={p} />

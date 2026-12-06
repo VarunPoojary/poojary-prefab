@@ -11,6 +11,7 @@ import { PeopleStore } from "@/lib/employees/store";
 import type { Employee, Login } from "@/lib/employees/types";
 import { LocalExpenseRepository } from "@/lib/expenses/local-repo";
 import { LocalInventoryRepository } from "@/lib/inventory/local-repo";
+import { CHALLAN_COUNTERS_KEY, CHALLANS_KEY } from "@/lib/challans/local-repo";
 import { NotificationStore } from "@/lib/notifications/store";
 import { LocalPayrollRepository } from "@/lib/payroll/local-repo";
 import { LocalProjectRepository, type Actor } from "@/lib/projects/local-repo";
@@ -60,6 +61,9 @@ export async function buildDemoData(now = Date.now()): Promise<StartingData> {
   vendors.clear();
   vendors.all(); // demo vendors (the inventory and expense demo data link to their fixed ids)
   if (data.getItem("pppl.settings.v1") === null) settings.write(defaultSettings());
+  // Delivery challans start empty (they are made from real stock).
+  data.setItem(CHALLANS_KEY, "[]");
+  data.setItem(CHALLAN_COUNTERS_KEY, "{}");
 
   const logins: StartingData["logins"] = [];
   const stored = people.logins();

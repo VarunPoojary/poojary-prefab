@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import type { PreviewAnchor } from "@/lib/previewAnchor";
 import type { Quotation } from "@/lib/types";
 import { loadPdfJs } from "@/lib/pdf/pdfjs";
-import { renderQuotationBlob } from "./PdfPreview";
+import type { ChallanDoc } from "./ChallanDocument";
+import { renderChallanBlob, renderQuotationBlob } from "./PdfPreview";
 
 /** Text found on a rendered page, with whitespace stripped and each char's source item recorded. */
 interface PageText {
@@ -42,11 +43,14 @@ function locate(pages: PageText[], anchor: PreviewAnchor): number | null {
  */
 export default function LivePreview({
   q,
+  challan,
   delay = 600,
   anchor,
   anchorKey,
 }: {
-  q: Quotation;
+  /** The document to show: a quotation or a delivery challan. */
+  q?: Quotation;
+  challan?: ChallanDoc;
   delay?: number;
   /** Section to bring into view; the preview scrolls when `anchorKey` changes (e.g. the wizard step). */
   anchor?: PreviewAnchor;
@@ -88,7 +92,7 @@ export default function LivePreview({
     const timer = setTimeout(async () => {
       setBusy(true);
       try {
-        const [pdfjs, blob] = await Promise.all([loadPdfJs(), renderQuotationBlob(q)]);
+        const [pdfjs, blob] = await Promise.all([loadPdfJs(), challan ? renderChallanBlob(challan) : renderQuotationBlob(q!)]);
         if (id !== seq.current) return;
         const task = pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) });
         try {
@@ -143,7 +147,7 @@ export default function LivePreview({
       }
     }, delay);
     return () => clearTimeout(timer);
-  }, [q, delay]);
+  }, [q, challan, delay]);
 
   return (
     <div className="relative flex h-full flex-col bg-slate-200">

@@ -47,6 +47,9 @@ const SCREENS = {
   payroll: dynamic(() => import("./payroll/PayrollPage").then((m) => m.PayrollPage), { ssr: false, loading }),
   inventory: dynamic(() => import("./inventory/InventoryPage").then((m) => m.InventoryPage), { ssr: false, loading }),
   projectInventory: dynamic(() => import("./projects/ProjectScreens").then((m) => m.ProjectInventoryTab), { ssr: false, loading }),
+  challans: dynamic(() => import("./challans/ChallanList").then((m) => m.ChallanList), { ssr: false, loading }),
+  challanNew: dynamic(() => import("./challans/ChallanEditor").then((m) => m.NewChallanScreen), { ssr: false, loading }),
+  challanEdit: dynamic(() => import("./challans/ChallanEditor").then((m) => m.EditChallanScreen), { ssr: false, loading }),
   settings: dynamic(() => import("./settings/SettingsScreen").then((m) => m.SettingsScreen), { ssr: false, loading }),
 };
 

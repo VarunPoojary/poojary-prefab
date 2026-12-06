@@ -26,6 +26,7 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   payroll: Wallet,
   expenses: Receipt,
   inventory: Boxes,
+  challans: Truck,
   employees: Users,
   settings: Settings,
 };

@@ -14,6 +14,8 @@ export interface NavItem {
   adminOnly?: boolean;
   /** Also shown to Staff assigned as factory / office attendance supervisors. */
   supervisors?: boolean;
+  /** Also shown to roles with any of these pages (Delivery challans: roles with Inventory). */
+  alsoPages?: PageKey[];
   status: "ready" | "soon";
 }
 
@@ -44,6 +46,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "expenses", label: "Expenses", href: "/expenses", description: "Project expenses: approve and pay", group: "purchase", status: "ready" },
   { key: "vendors", label: "Vendors", href: "/vendors", description: "Suppliers, contractors and what was bought from them", group: "purchase", status: "ready" },
   { key: "inventory", label: "Inventory", href: "/inventory", description: "Company tools and material stock", group: "purchase", status: "ready" },
+  { key: "challans", label: "Delivery challans", href: "/challans", description: "Make and print delivery challans for material sent to sites", group: "purchase", alsoPages: ["inventory"], status: "ready" },
   { key: "settings", label: "Settings", href: "/settings", description: "Roles and access, templates and lists", group: "admin", adminOnly: true, status: "ready" },
 ];
 
@@ -66,11 +69,11 @@ export interface AccessContext {
   supervisor?: boolean;
 }
 
-export function canAccess(user: Pick<User, "role"> | null, item: Pick<NavItem, "key" | "adminOnly" | "supervisors">, ctx: AccessContext = {}): boolean {
+export function canAccess(user: Pick<User, "role"> | null, item: Pick<NavItem, "key" | "adminOnly" | "supervisors" | "alsoPages">, ctx: AccessContext = {}): boolean {
   if (!user) return false;
   if (user.role === ADMIN_ROLE) return true;
   if (item.adminOnly) return false;
-  return roleHasPage(user.role, item.key as PageKey) || (!!item.supervisors && !!ctx.supervisor);
+  return roleHasPage(user.role, item.key as PageKey) || (!!item.supervisors && !!ctx.supervisor) || !!item.alsoPages?.some((p) => roleHasPage(user.role, p));
 }
 
 /** Pages outside the menu rules: a role with Payroll may open an employee's Payroll tab. */

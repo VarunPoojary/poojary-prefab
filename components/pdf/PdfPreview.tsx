@@ -4,13 +4,25 @@ import { useEffect, useRef, useState } from "react";
 import { pdf } from "@react-pdf/renderer";
 import type { Quotation } from "@/lib/types";
 import { QuotationDocument } from "./QuotationDocument";
+import { ChallanDocument, type ChallanDoc } from "./ChallanDocument";
 
 export async function renderQuotationBlob(q: Quotation): Promise<Blob> {
   return pdf(<QuotationDocument q={q} assetBase={window.location.origin} />).toBlob();
 }
 
+export async function renderChallanBlob(c: ChallanDoc): Promise<Blob> {
+  return pdf(<ChallanDocument c={c} assetBase={window.location.origin} />).toBlob();
+}
+
+export async function downloadChallan(c: ChallanDoc) {
+  await saveBlob(await renderChallanBlob(c), `Delivery Challan ${c.code || "draft"}.pdf`);
+}
+
 export async function downloadQuotation(q: Quotation, fileName: string) {
-  const blob = await renderQuotationBlob(q);
+  await saveBlob(await renderQuotationBlob(q), fileName);
+}
+
+async function saveBlob(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
