@@ -10,8 +10,10 @@ import { useToast } from "@/components/Providers";
 import { Button, Card, NumberField, TextArea, TextField, Toggle } from "@/components/ui/fields";
 import { Icon } from "@/components/ui/icons";
 import { useChallan, useChallanAccess, useChallanProjects, useChallanStock, usePrefill, useSaveChallan } from "@/lib/challans/hooks";
-import { challanTotals, emptyChallan, fmtNum, groupAmount, newGroup, newLine, stateCode, stockLines } from "@/lib/challans/rules";
-import type { ChallanGroup, ChallanInput, ChallanLine, ChallanParty, ChallanRefs, ChallanStockItem, DeliveryChallan } from "@/lib/challans/types";
+import { CHALLAN_ITEM_KIND, CHALLAN_TITLE, GROUP_DEFAULTS, RETURNABLE_FROM, challanTotals, emptyChallan, fmtNum, groupAmount, newGroup, newLine, stateCode, stockLines } from "@/lib/challans/rules";
+import type { ChallanGroup, ChallanInput, ChallanKind, ChallanLine, ChallanParty, ChallanRefs, ChallanStockItem, DeliveryChallan } from "@/lib/challans/types";
+import { placeKey } from "@/lib/inventory/rules";
+import type { Place } from "@/lib/inventory/types";
 import { ValidationError } from "@/lib/crm/types";
 import { todayLocalIso } from "@/lib/format";
 import { formatINR } from "@/lib/money";
@@ -24,6 +26,9 @@ const fieldCls =
 const selectCls = `w-full ${fieldCls}`;
 
 const toInput = (c: DeliveryChallan): ChallanInput => ({
+  kind: c.kind,
+  from: c.from,
+  expectedReturn: c.expectedReturn,
   date: c.date,
   projectId: c.projectId,
   shipTo: c.shipTo,
@@ -34,10 +39,12 @@ const toInput = (c: DeliveryChallan): ChallanInput => ({
   notes: c.notes,
 });
 
-/** /challans/new (?project=…&item=…) */
+/** /challans/new (?kind=returnable&project=…&item=…&from=factory|office|repair) */
 export function NewChallanScreen() {
   const params = useSearchParams();
-  return <ChallanGate id={null} projectId={params.get("project")} itemId={params.get("item")} />;
+  const kind: ChallanKind = params.get("kind") === "returnable" ? "returnable" : "delivery";
+  const from = RETURNABLE_FROM.find((f) => f.kind === params.get("from"));
+  return <ChallanGate id={null} kind={kind} from={from ? { kind: from.kind } : null} projectId={params.get("project")} itemId={params.get("item")} />;
 }
 
 /** /challans/[id] */
@@ -46,7 +53,10 @@ export function EditChallanScreen() {
   return <ChallanGate id={id} />;
 }
 
-function ChallanGate({ id, projectId, itemId }: { id: string | null; projectId?: string | null; itemId?: string | null }) {
+// The type and starting values are read once: after the first save the URL changes to /challans/<id> without them,
+// and the editor must keep its state (so its key stays "new" for that screen).
+
+function ChallanGate({ id, kind = "delivery", from = null, projectId, itemId }: { id: string | null; kind?: ChallanKind; from?: Place | null; projectId?: string | null; itemId?: string | null }) {
   const { data: access } = useChallanAccess();
   const existing = useChallan(id);
   if (access && !access.canEdit)
@@ -62,10 +72,10 @@ function ChallanGate({ id, projectId, itemId }: { id: string | null; projectId?:
       </PageContainer>
     );
   if (!access || (id && !existing.data)) return <div className="p-6 text-sm text-slate-500">Loading…</div>;
-  return <ChallanEditor key={id ?? "new"} saved={existing.data ?? null} projectId={projectId ?? null} itemId={itemId ?? null} />;
+  return <ChallanEditor key={id ?? "new"} saved={existing.data ?? null} kind={kind} from={from} projectId={projectId ?? null} itemId={itemId ?? null} />;
 }
 
-function ChallanEditor({ saved, projectId, itemId }: { saved: DeliveryChallan | null; projectId: string | null; itemId: string | null }) {
+function ChallanEditor({ saved, kind, from, projectId, itemId }: { saved: DeliveryChallan | null; kind: ChallanKind; from: Place | null; projectId: string | null; itemId: string | null }) {
   const router = useRouter();
   const toast = useToast();
   const units = useList("inventoryUnits");
@@ -74,7 +84,7 @@ function ChallanEditor({ saved, projectId, itemId }: { saved: DeliveryChallan | 
   const prefill = usePrefill();
   const save = useSaveChallan();
   const [record, setRecord] = useState<DeliveryChallan | null>(saved);
-  const [c, setC] = useState<ChallanInput>(() => (saved ? toInput(saved) : emptyChallan(todayLocalIso())));
+  const [c, setC] = useState<ChallanInput>(() => (saved ? toInput(saved) : { ...emptyChallan(todayLocalIso(), kind), ...(kind === "returnable" && from ? { from } : {}) }));
   const [baseline, setBaseline] = useState(() => JSON.stringify(c));
   const [issues, setIssues] = useState<string[]>([]);
   const [showPreview, setShowPreview] = useState(true);
@@ -111,10 +121,37 @@ function ChallanEditor({ saved, projectId, itemId }: { saved: DeliveryChallan | 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stock]);
 
-  // Stock this challan already took counts as available again while editing it.
-  const own = useMemo(() => new Map((record?.txnId ? stockLines(record) : []).map((l) => [l.itemId, l.qty])), [record]);
+  // Delivery: material from the store. Returnable: tools from the chosen place.
+  const returnable = c.kind === "returnable";
+  const source = returnable ? placeKey(c.from ?? { kind: "factory" }) : "factory";
+  const sourceLabel = returnable ? (RETURNABLE_FROM.find((f) => f.kind === source)?.label ?? "Factory").toLowerCase() : "store";
+  const choices = (stock ?? []).filter((s) => s.kind === CHALLAN_ITEM_KIND[c.kind]);
+  // Stock this challan already took counts as available again while editing it (from the same place).
+  const own = useMemo(
+    () => new Map((record?.txnId && (record.kind === "delivery" || placeKey(record.from ?? { kind: "factory" }) === source) ? stockLines(record) : []).map((l) => [l.itemId, l.qty])),
+    [record, source],
+  );
   const wanted = useMemo(() => new Map(stockLines(c).map((l) => [l.itemId, l.qty])), [c]);
-  const available = (itemId: string) => (stock?.find((s) => s.id === itemId)?.inStore ?? 0) + (own.get(itemId) ?? 0);
+  const available = (itemId: string) => (stock?.find((s) => s.id === itemId)?.at[source] ?? 0) + (own.get(itemId) ?? 0);
+  const title = CHALLAN_TITLE[c.kind];
+
+  const switchKind = (k: ChallanKind) => {
+    if (k === c.kind || record) return;
+    const hasStock = c.groups.some((g) => g.items.some((l) => l.kind === "stock"));
+    if (hasStock && !confirm(`Switch to ${CHALLAN_TITLE[k]}? The stock items on this challan are removed (extra lines stay).`)) return;
+    setC((x) => ({
+      ...x,
+      kind: k,
+      from: k === "returnable" ? (x.from ?? { kind: "factory" }) : null,
+      expectedReturn: k === "returnable" ? x.expectedReturn : null,
+      groups: x.groups.map((g) => ({
+        ...g,
+        // Swap the default heading and HSN only if they were left as they came.
+        ...(g.heading === GROUP_DEFAULTS[x.kind].heading && g.hsn === GROUP_DEFAULTS[x.kind].hsn ? GROUP_DEFAULTS[k] : {}),
+        items: g.items.filter((l) => l.kind !== "stock"),
+      })),
+    }));
+  };
 
   const open = (projects ?? []).filter((p) => p.status === "active" || p.status === "on_hold" || p.id === c.projectId);
   const project = projects?.find((p) => p.id === c.projectId);
@@ -129,7 +166,7 @@ function ChallanEditor({ saved, projectId, itemId }: { saved: DeliveryChallan | 
       const next = toInput(r);
       setC(next);
       setBaseline(JSON.stringify(next));
-      toast(`Delivery challan ${r.code} saved${r.txnId ? "; stock issued from the store" : ""}`);
+      toast(`${CHALLAN_TITLE[r.kind]} ${r.code} saved${r.txnId ? (r.kind === "returnable" ? "; tools moved to the site" : "; stock issued from the store") : ""}`);
       if (!record) window.history.replaceState(null, "", `/challans/${r.id}`);
       return r;
     } catch (e) {
@@ -161,7 +198,7 @@ function ChallanEditor({ saved, projectId, itemId }: { saved: DeliveryChallan | 
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-slate-200 bg-white px-4 py-2.5 sm:px-5">
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-medium text-slate-900">
-            Delivery challan {record ? record.code : "(new)"} {project ? `· ${project.code} ${project.name}` : ""}
+            {title} {record ? record.code : "(new)"} {project ? `· ${project.code} ${project.name}` : ""}
           </div>
           <div className="text-xs text-slate-500">{dirty ? "Unsaved changes" : record ? "Saved" : "Not saved yet: the number is given when you save"}</div>
         </div>
@@ -187,7 +224,30 @@ function ChallanEditor({ saved, projectId, itemId }: { saved: DeliveryChallan | 
           <div className="mx-auto max-w-4xl space-y-4">
             <ErrorList issues={issues} />
 
-            <Card title="Project and date" description="The stock items on this challan are issued from the store to this project when you save.">
+            <Card
+              title="Challan type, project and date"
+              description={
+                returnable
+                  ? "The tools on this challan move to the project's site when you save, and are tracked until they come back."
+                  : "The stock items on this challan are issued from the store to this project when you save."
+              }
+            >
+              <div role="radiogroup" aria-label="Challan type" className="mb-4 inline-flex rounded-lg border border-slate-300 bg-slate-100 p-0.5">
+                {(["delivery", "returnable"] as const).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={c.kind === k}
+                    disabled={!!record && c.kind !== k}
+                    title={record && c.kind !== k ? "The type can't be changed after the challan is saved" : undefined}
+                    onClick={() => switchKind(k)}
+                    className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${c.kind === k ? "bg-white text-red-800 shadow-sm" : "text-slate-600 hover:text-slate-900 disabled:cursor-not-allowed disabled:text-slate-400"}`}
+                  >
+                    {CHALLAN_TITLE[k]}
+                  </button>
+                ))}
+              </div>
               <div className="grid gap-4 sm:grid-cols-[1fr_12rem]">
                 <div>
                   <label htmlFor="dc-project" className="mb-1.5 block text-[13px] font-medium text-slate-700">
@@ -205,6 +265,23 @@ function ChallanEditor({ saved, projectId, itemId }: { saved: DeliveryChallan | 
                 </div>
                 <TextField label="Challan date" type="date" required value={c.date} onChange={(v) => set({ date: v })} />
               </div>
+              {returnable ? (
+                <div className="mt-4 grid gap-4 sm:grid-cols-[1fr_12rem]">
+                  <div>
+                    <label htmlFor="dc-from" className="mb-1.5 block text-[13px] font-medium text-slate-700">
+                      Tools leave from<span className="ml-0.5 text-red-700">*</span>
+                    </label>
+                    <select id="dc-from" className={selectCls} value={source} onChange={(e) => set({ from: { kind: e.target.value as "factory" | "office" | "repair" } })}>
+                      {RETURNABLE_FROM.map((f) => (
+                        <option key={f.kind} value={f.kind}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <TextField label="Expected back by" type="date" value={c.expectedReturn ?? ""} onChange={(v) => set({ expectedReturn: v || null })} hint="Optional; overdue tools are flagged" />
+                </div>
+              ) : null}
             </Card>
 
             <div className="grid gap-4 lg:grid-cols-2">
@@ -226,7 +303,7 @@ function ChallanEditor({ saved, projectId, itemId }: { saved: DeliveryChallan | 
 
             <Card
               title="Goods"
-              description="Each row prints with its own number, HSN and quantity, with the material listed under it. Stock items come out of the store; extra lines are printed only."
+              description={`Each row prints with its own number, HSN and quantity, with the items listed under it. ${returnable ? "Tools (permanent items) move to the site" : "Stock items come out of the store"}; extra lines are printed only.`}
               actions={
                 <Toggle checked={c.showPrices} onChange={(v) => set({ showPrices: v })} label="Show prices" hint="Rate, per and amount on the challan" />
               }
@@ -266,9 +343,9 @@ function ChallanEditor({ saved, projectId, itemId }: { saved: DeliveryChallan | 
                           <div key={l.id} className="flex flex-wrap items-start gap-2 rounded-lg bg-slate-50 p-2 sm:flex-nowrap">
                             <span
                               className={`mt-2 shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium ${l.kind === "stock" ? "bg-red-50 text-red-800" : "bg-slate-200 text-slate-600"}`}
-                              title={l.kind === "stock" ? "Issued from the store" : "Printed only"}
+                              title={l.kind === "stock" ? (returnable ? "Moved to the site, to come back" : "Issued from the store") : "Printed only"}
                             >
-                              {l.kind === "stock" ? "Stock" : "Extra"}
+                              {l.kind === "stock" ? (returnable ? "Tool" : "Stock") : "Extra"}
                             </span>
                             <div className="min-w-0 flex-1 basis-60">
                               {l.kind === "stock" ? (
@@ -283,10 +360,10 @@ function ChallanEditor({ saved, projectId, itemId }: { saved: DeliveryChallan | 
                                     }}
                                   >
                                     <option value="">Choose the item…</option>
-                                    {(stock ?? []).map((s) => (
+                                    {choices.map((s) => (
                                       <option key={s.id} value={s.id}>
                                         {s.name}
-                                        {s.spec ? ` (${s.spec})` : ""} · {fmtNum(available(s.id))} {unitLabel(s.unit)} in store
+                                        {s.spec ? ` (${s.spec})` : ""} · {fmtNum(available(s.id))} {unitLabel(s.unit)} {returnable ? `at the ${sourceLabel}` : "in store"}
                                       </option>
                                     ))}
                                   </select>
@@ -301,7 +378,7 @@ function ChallanEditor({ saved, projectId, itemId }: { saved: DeliveryChallan | 
                                   ) : null}
                                   {short ? (
                                     <p className="mt-1 text-xs text-red-700">
-                                      Only {fmtNum(avail)} {l.unit} in the store.
+                                      Only {fmtNum(avail)} {l.unit} at the {sourceLabel}.
                                     </p>
                                   ) : null}
                                 </>
@@ -326,7 +403,7 @@ function ChallanEditor({ saved, projectId, itemId }: { saved: DeliveryChallan | 
                       <div className="flex flex-wrap gap-2 pt-1">
                         <Button size="sm" onClick={() => setGroup(gi, { items: [...g.items, newLine("stock")] })}>
                           <Icon icon={Package} size={14} />
-                          Add stock item
+                          {returnable ? "Add tool" : "Add stock item"}
                         </Button>
                         <Button size="sm" onClick={() => setGroup(gi, { items: [...g.items, newLine("extra")] })}>
                           <Icon icon={Plus} size={14} />
@@ -337,7 +414,7 @@ function ChallanEditor({ saved, projectId, itemId }: { saved: DeliveryChallan | 
                   </div>
                 ))}
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Button onClick={() => set({ groups: [...c.groups, newGroup()] })}>
+                  <Button onClick={() => set({ groups: [...c.groups, newGroup(c.kind)] })}>
                     <Icon icon={Plus} />
                     Add another row of goods
                   </Button>

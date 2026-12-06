@@ -2,7 +2,7 @@ import React from "react";
 import { Document, Image, Page, Text, View } from "@react-pdf/renderer";
 import type { Styles } from "@react-pdf/renderer";
 import { COMPANY } from "@/config/company";
-import { challanTotals, groupAmount, lineText } from "@/lib/challans/rules";
+import { CHALLAN_TITLE, RETURNABLE_FROM, challanTotals, groupAmount, lineText } from "@/lib/challans/rules";
 import type { ChallanParty, DeliveryChallan } from "@/lib/challans/types";
 import { formatINR } from "@/lib/money";
 import { Letterhead } from "./Letterhead";
@@ -99,12 +99,15 @@ export function ChallanDocument({ c, assetBase }: { c: ChallanDoc; assetBase: st
   const money = (n: number | null) => (c.showPrices && n !== null ? formatINR(n) : "");
   const r = c.refs;
   const right: Style = { textAlign: "right" };
+  const returnable = c.kind === "returnable";
+  const title = CHALLAN_TITLE[c.kind ?? "delivery"];
+  const fromLabel = RETURNABLE_FROM.find((f) => f.kind === c.from?.kind)?.label ?? "Factory";
   return (
-    <Document title={`Delivery Challan ${c.code}`} author={COMPANY.legalName}>
+    <Document title={`${title} ${c.code}`} author={COMPANY.legalName}>
       <Page size="A4" style={[s.page, { fontSize: 8.5, lineHeight: 1.25, paddingHorizontal: 40 }]}>
         <Letterhead base={assetBase} />
 
-        <Text style={{ fontFamily: "Helvetica-Bold", fontSize: 13, textAlign: "center", marginBottom: 6 }}>Delivery Challan</Text>
+        <Text style={{ fontFamily: "Helvetica-Bold", fontSize: 13, textAlign: "center", marginBottom: 6 }}>{title}</Text>
 
         <View style={box({ borderWidth: LINE })}>
           {/* Top: company, consignee and buyer on the left; references on the right */}
@@ -130,11 +133,11 @@ export function ChallanDocument({ c, assetBase }: { c: ChallanDoc; assetBase: st
               <PartyBlock title="Buyer (Bill to)" p={c.billTo} />
             </View>
             <View style={{ width: "45%" }}>
-              <RefRow cells={[["Delivery Note No.", c.code || "—"], ["Dated", challanDate(c.date)]]} />
-              <RefRow cells={[[undefined, undefined], ["Mode/Terms of Payment", r.paymentTerms]]} />
+              <RefRow cells={[[returnable ? "Challan No." : "Delivery Note No.", c.code || "—"], ["Dated", challanDate(c.date)]]} />
+              <RefRow cells={[returnable ? ["Expected Return By", c.expectedReturn ? challanDate(c.expectedReturn) : ""] : [undefined, undefined], ["Mode/Terms of Payment", r.paymentTerms]]} />
               <RefRow cells={[["Reference No. & Date.", [r.referenceNo, r.referenceDate ? challanDate(r.referenceDate) : ""].filter(Boolean).join(" dt. ")], ["Other References", r.otherReferences]]} />
               <RefRow cells={[["Buyer's Order No.", r.buyerOrderNo], ["Dated", r.buyerOrderDate ? challanDate(r.buyerOrderDate) : ""]]} />
-              <RefRow cells={[["Dispatch Doc No.", r.dispatchDocNo], [undefined, undefined]]} />
+              <RefRow cells={[["Dispatch Doc No.", r.dispatchDocNo], returnable ? ["Dispatched From", fromLabel] : [undefined, undefined]]} />
               <RefRow cells={[["Dispatched through", r.dispatchedThrough], ["Destination", r.destination]]} />
               <RefRow cells={[["Bill of Lading/LR-RR No.", r.lrNo], ["Motor Vehicle No.", r.vehicleNo]]} />
               <View style={{ padding: 3, flexGrow: 1 }}>
@@ -260,6 +263,12 @@ export function ChallanDocument({ c, assetBase }: { c: ChallanDoc; assetBase: st
                 <Text style={{ fontSize: SMALL }}>Tax Amount (in words) : </Text>
                 <Text style={{ fontFamily: "Helvetica-Bold" }}>NIL</Text>
               </Text>
+              {returnable ? (
+                <Text style={{ marginTop: 6, fontFamily: "Helvetica-Bold" }}>
+                  These items are sent on a returnable basis and remain the property of {COMPANY.legalName}. They are to be returned in good condition
+                  {c.expectedReturn ? ` by ${challanDate(c.expectedReturn)}` : ""}.
+                </Text>
+              ) : null}
               {c.notes.trim() ? <Text style={{ marginTop: 6 }}>{c.notes.trim()}</Text> : null}
             </View>
             <View style={{ flexDirection: "row", marginTop: 8 }}>

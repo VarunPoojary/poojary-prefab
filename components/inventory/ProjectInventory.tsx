@@ -41,7 +41,7 @@ export function ProjectInventory({ p }: { p: Project }) {
         description="Counted per item. They must come back to the factory before the project closes."
         actions={
           canEdit && open ? (
-            <Button size="sm" onClick={() => setDialog({ type: "move", to: here })}>
+            <Button size="sm" onClick={() => router.push(`/challans/new?kind=returnable&project=${p.id}`)}>
               <Icon icon={ArrowRightLeft} size={14} />
               Send tools
             </Button>

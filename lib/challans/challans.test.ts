@@ -7,7 +7,7 @@ import { STORE, balances, projectUsage, storeQty } from "@/lib/inventory/rules";
 import type { TxnInput } from "@/lib/inventory/types";
 import { NotificationStore } from "@/lib/notifications/store";
 import { LocalProjectRepository } from "@/lib/projects/local-repo";
-import { todayIso } from "@/lib/projects/rules";
+import { addDays, todayIso } from "@/lib/projects/rules";
 import { SettingsStore } from "@/lib/settings/store";
 import { memoryStorage } from "@/lib/storage";
 import { VendorStore } from "@/lib/vendors/store";
@@ -162,6 +162,65 @@ describe("delivery challans", () => {
     await expect(repo.create(bad)).rejects.toThrow(/consignee/);
     actor.current = { id: "u_acc", role: "accountant" };
     await expect(repo.list()).rejects.toThrow(/Delivery challans/);
+  });
+});
+
+describe("returnable item challans", () => {
+  async function tools(inventory: LocalInventoryRepository) {
+    const drill = await inventory.createItem({ kind: "permanent", name: "Drill machine", category: "tools", unit: "nos", spec: "Bosch", minStock: null });
+    await inventory.record({ ...addBase(), lines: [{ itemId: drill.id, qty: 6 }], to: STORE });
+    return drill;
+  }
+  const addBase = (): TxnInput => ({ type: "add", date: today, lines: [], from: null, to: null, projectId: null, party: "", vendorId: null, clientId: null, reference: "", reason: "", note: "", attachment: null, expectedReturn: null });
+  const returnable = (projectId: string, itemId: string, qty: number, expectedReturn: string | null = null): ChallanInput => ({ ...challan(projectId, [{ itemId, qty }]), kind: "returnable", from: STORE, expectedReturn });
+
+  it("moves tools from the factory to the site with a return date, numbered on their own", async () => {
+    const { repo, inventory, projects, projectId } = setup();
+    const drill = await tools(inventory);
+    const nagpur = await projectId("Nagpur");
+    const back = addDays(today, 10);
+    const rc = await repo.create(returnable(nagpur, drill.id, 2, back));
+    const dc = await repo.create(challan(nagpur, [{ qty: 1, text: "Paint" }]));
+    expect(rc.code).toBe(`RC-${today.slice(0, 4)}-0001`);
+    expect(dc.code).toBe(`DC-${today.slice(0, 4)}-0001`);
+    const { txns } = await inventory.data();
+    const t = txns.find((x) => x.id === rc.txnId)!;
+    expect(t).toMatchObject({ type: "move", from: STORE, to: { kind: "site", projectId: nagpur }, expectedReturn: back, challanId: rc.id, reference: rc.code });
+    const b = balances(txns);
+    expect(b.get(`${drill.id}|factory`)).toBe(4);
+    expect(b.get(`${drill.id}|site:${nagpur}`)).toBe(2);
+    const site = await inventory.projectInventory(nagpur);
+    expect(site.tools).toEqual([expect.objectContaining({ itemId: drill.id, qty: 2, dueBack: back })]);
+    const ev = await projects.events(nagpur, {});
+    expect(ev.items.some((e) => e.text.startsWith("Tools sent to site: Drill machine × 2"))).toBe(true);
+  });
+
+  it("keeps the move in step on edits, refuses more than the place holds, and deleting brings the tools back", async () => {
+    const { repo, inventory, projectId } = setup();
+    const drill = await tools(inventory);
+    const nagpur = await projectId("Nagpur");
+    const rc = await repo.create(returnable(nagpur, drill.id, 2));
+    await expect(repo.update(rc.id, returnable(nagpur, drill.id, 7))).rejects.toThrow(/Drill machine at Factory has 6/);
+    // Variable items can't go on a returnable challan.
+    const { panel } = await stock(inventory);
+    await expect(repo.update(rc.id, returnable(nagpur, panel.id, 1))).rejects.toThrow(/variable item/);
+    // The kind stays what it was saved as.
+    const kept = await repo.update(rc.id, { ...returnable(nagpur, drill.id, 5), kind: "delivery" });
+    expect(kept.kind).toBe("returnable");
+    let b = balances((await inventory.data()).txns);
+    expect(b.get(`${drill.id}|factory`)).toBe(1);
+    await repo.remove(rc.id);
+    b = balances((await inventory.data()).txns);
+    expect(b.get(`${drill.id}|factory`)).toBe(6);
+    expect(b.get(`${drill.id}|site:${nagpur}`) ?? 0).toBe(0);
+  });
+
+  it("refuses a return date before the challan date and a delivery challan with tools", async () => {
+    const { repo, inventory, projectId } = setup();
+    const drill = await tools(inventory);
+    const nagpur = await projectId("Nagpur");
+    await expect(repo.create(returnable(nagpur, drill.id, 1, addDays(today, -1)))).rejects.toThrow(/return date/);
+    await expect(repo.create(challan(nagpur, [{ itemId: drill.id, qty: 1 }]))).rejects.toThrow(/permanent item/);
   });
 });
 

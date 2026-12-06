@@ -15,7 +15,7 @@ import type { VendorStore } from "@/lib/vendors/store";
 import type { InventoryRepository } from "./repository";
 import { STORE, TXN_KIND, balances, firstShortfall, fmtQty, formatItemCode, formatTxnCode, holdings, matchesTxn, placeFromKey, placeLabel, projectUsage, storeQty, validateTxn } from "./rules";
 import { seedInventory } from "./seed";
-import type { InventoryAccess, InventoryData, InventoryItem, InventoryTxn, ItemInput, ProjectInventory, TxnFilters, TxnInput, TxnLine } from "./types";
+import type { InventoryAccess, InventoryData, InventoryItem, InventoryTxn, ItemInput, Place, ProjectInventory, TxnFilters, TxnInput, TxnLine } from "./types";
 
 export const INVENTORY_ITEMS_KEY = "pppl.inventory-items.v1";
 export const INVENTORY_TXNS_KEY = "pppl.inventory-txns.v1";
@@ -32,9 +32,13 @@ export interface Actor {
 export interface ChallanIssueInput {
   challanId: string;
   code: string;
+  /** "Delivery challan" / "Returnable item challan", for the entry's purpose and the project timeline. */
+  title?: string;
   date: string;
   projectId: string;
   lines: TxnLine[];
+  /** Returnable challans: company tools move from this place to the project's site (an inventory "move"). */
+  move?: { from: Place; expectedReturn: string | null };
 }
 
 export interface LocalInventoryOptions {
@@ -298,7 +302,7 @@ export class LocalInventoryRepository implements InventoryRepository {
     const cur = all.find((t) => t.id === id);
     if (!cur) throw new CrmNotFoundError("Inventory entry", id);
     if (cur.cancelled) throw new ValidationError(["This entry is already cancelled."]);
-    if (cur.challanId) throw new ValidationError([`This entry belongs to delivery challan ${cur.reference}: edit or delete the challan instead.`]);
+    if (cur.challanId) throw new ValidationError([`This entry belongs to challan ${cur.reference}: edit or delete the challan instead.`]);
     const next = { ...cur, cancelled: { by: a.id, at: this.iso(), reason: reason.trim() } };
     const after = all.map((t) => (t.id === id ? next : t));
     this.checkShortfall(after, this.items(), "Cancelling it would leave");
@@ -309,31 +313,31 @@ export class LocalInventoryRepository implements InventoryRepository {
 
   /* ---------- delivery challans (the challan module checks access) ---------- */
 
-  /** Records the store issue for a delivery challan's stock lines. */
+  /** Records a challan's stock: a store issue (delivery challan) or a move of tools to the site (returnable challan). */
   challanIssue(a: Actor, c: ChallanIssueInput): InventoryTxn {
     return this.commit(
       {
-        type: "issue",
+        type: c.move ? "move" : "issue",
         date: c.date,
         lines: c.lines,
-        from: STORE,
+        from: c.move ? c.move.from : STORE,
         to: { kind: "site", projectId: c.projectId },
         projectId: c.projectId,
         party: "",
         vendorId: null,
         clientId: null,
         reference: c.code,
-        reason: `Delivery challan ${c.code}`,
+        reason: `${c.title ?? "Delivery challan"} ${c.code}`,
         note: "",
         attachment: null,
-        expectedReturn: null,
+        expectedReturn: c.move ? c.move.expectedReturn : null,
         challanId: c.challanId,
       },
       a,
     );
   }
 
-  /** Changes a challan's issue in place (same entry code): new date, project or lines. */
+  /** Changes a challan's entry in place (same entry code): new date, project, lines, and for moves the place and return date. */
   reviseChallanIssue(a: Actor, txnId: string, c: ChallanIssueInput): InventoryTxn {
     const all = this.txns();
     const cur = all.find((t) => t.id === txnId);
@@ -347,7 +351,8 @@ export class LocalInventoryRepository implements InventoryRepository {
       to: { kind: "site", projectId: c.projectId },
       lines: c.lines.map((l) => ({ itemId: l.itemId, qty: Number(l.qty) })),
       reference: c.code,
-      reason: `Delivery challan ${c.code}`,
+      reason: `${c.title ?? "Delivery challan"} ${c.code}`,
+      ...(cur.type === "move" && c.move ? { from: c.move.from, expectedReturn: c.move.expectedReturn } : {}),
     };
     const open = (id: string) => {
       const p = this.projects().find((x) => x.id === id);
@@ -361,7 +366,7 @@ export class LocalInventoryRepository implements InventoryRepository {
     this.saveTxns(after);
     if (next.projectId)
       this.o.projects.appendEvents([
-        { projectId: next.projectId, by: a.id, event: { type: "detail", text: `Delivery challan ${c.code} updated: ${this.linesText(next, items)} (${next.code})`, source: { kind: "section", id: "inventory" } } },
+        { projectId: next.projectId, by: a.id, event: { type: "detail", text: `${c.title ?? "Delivery challan"} ${c.code} updated: ${this.linesText(next, items)} (${next.code})`, source: { kind: "section", id: "inventory" } } },
       ]);
     this.lowStockNotices(all, after, items, next);
     return clone(next);

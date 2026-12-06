@@ -10,8 +10,8 @@ import { Button } from "@/components/ui/fields";
 import { Icon } from "@/components/ui/icons";
 import { Modal, OptionsMenu } from "@/components/ui/overlays";
 import { useChallanAccess, useChallanProjects, useChallans, useDeleteChallan } from "@/lib/challans/hooks";
-import { challanTotals, itemCount } from "@/lib/challans/rules";
-import type { DeliveryChallan } from "@/lib/challans/types";
+import { CHALLAN_TITLE, challanTotals, itemCount } from "@/lib/challans/rules";
+import type { ChallanKind, DeliveryChallan } from "@/lib/challans/types";
 import { formatDate } from "@/lib/format";
 import { formatINR } from "@/lib/money";
 
@@ -26,14 +26,15 @@ export function ChallanList() {
   const { data: projects } = useChallanProjects();
   const [search, setSearch] = useState("");
   const [projectId, setProjectId] = useState("");
+  const [kind, setKind] = useState<ChallanKind | "">("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [toDelete, setToDelete] = useState<DeliveryChallan | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const q = useDebounced(search, 250);
-  const { data, isPending, error, refetch } = useChallans({ search: q, projectId, from, to });
+  const { data, isPending, error, refetch } = useChallans({ search: q, kind: kind || undefined, projectId, from, to });
   const del = useDeleteChallan();
-  const filtered = !!(q || projectId || from || to);
+  const filtered = !!(q || kind || projectId || from || to);
   const projectLabel = (id: string) => {
     const p = projects?.find((x) => x.id === id);
     return p ? `${p.code} · ${p.name}` : "–";
@@ -68,7 +69,7 @@ export function ChallanList() {
     <PageContainer wide>
       <PageHeader
         title="Delivery challans"
-        subtitle="Challans for material sent to project sites. Stock items on a challan are issued from the store when it is saved."
+        subtitle="Delivery challans issue material from the store to a site; returnable item challans send company tools to a site until they come back. Inventory is updated when a challan is saved."
         actions={
           access?.canEdit ? (
             <Button variant="primary" onClick={() => router.push("/challans/new")}>
@@ -87,6 +88,11 @@ export function ChallanList() {
           onChange={(e) => setSearch(e.target.value)}
           className="min-w-[240px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-red-600 focus:ring-2 focus:ring-red-100"
         />
+        <select aria-label="Type" value={kind} onChange={(e) => setKind(e.target.value as ChallanKind | "")} className={selectCls}>
+          <option value="">All types</option>
+          <option value="delivery">{CHALLAN_TITLE.delivery}</option>
+          <option value="returnable">{CHALLAN_TITLE.returnable}</option>
+        </select>
         <select aria-label="Project" value={projectId} onChange={(e) => setProjectId(e.target.value)} className={selectCls}>
           <option value="">All projects</option>
           {(projects ?? []).map((p) => (
@@ -127,6 +133,7 @@ export function ChallanList() {
               <thead className="bg-slate-50 text-left text-xs text-slate-500">
                 <tr>
                   <th className="px-4 py-3">Challan</th>
+                  <th className="px-4 py-3">Type</th>
                   <th className="px-4 py-3">Date</th>
                   <th className="px-4 py-3">Project</th>
                   <th className="px-4 py-3">Ship to</th>
@@ -144,6 +151,12 @@ export function ChallanList() {
                       <td className="px-4 py-3">
                         <span className="ref-code font-medium text-slate-900">{c.code}</span>
                         {!c.txnId ? <div className="text-xs text-slate-500">No stock items</div> : null}
+                      </td>
+                      <td data-half data-label="Type" className="px-4 py-3">
+                        <span className={`whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium ${c.kind === "returnable" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-700"}`}>
+                          {c.kind === "returnable" ? "Returnable" : "Delivery"}
+                        </span>
+                        {c.kind === "returnable" && c.expectedReturn ? <div className="mt-1 whitespace-nowrap text-xs text-slate-500">Back by {formatDate(c.expectedReturn)}</div> : null}
                       </td>
                       <td data-half data-label="Date" className="whitespace-nowrap px-4 py-3 text-slate-700">
                         {formatDate(c.date)}
@@ -188,7 +201,7 @@ export function ChallanList() {
               onClick={() =>
                 del.mutate(toDelete!.id, {
                   onSuccess: () => {
-                    toast(`${toDelete!.code} deleted; its stock is back in the store`);
+                    toast(`${toDelete!.code} deleted; inventory updated`);
                     setToDelete(null);
                   },
                   onError: (e) => toast(e.message, "error"),
@@ -201,7 +214,7 @@ export function ChallanList() {
         }
       >
         <p className="text-sm text-slate-700">
-          The challan is removed and its stock entry is cancelled, so the material it issued counts as back in the store. The cancelled entry stays in the inventory
+          The challan is removed and its stock entry is cancelled, so {toDelete?.kind === "returnable" ? "its tools count as back where they came from" : "the material it issued counts as back in the store"}. The cancelled entry stays in the inventory
           history. This can&apos;t be undone.
         </p>
       </Modal>

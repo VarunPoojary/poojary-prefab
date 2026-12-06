@@ -152,7 +152,8 @@ function ItemPanel({ item, data, L, all, isAdmin, onAction, onEdit, onClose }: {
                       <OptionsMenu
                         label={`Actions for ${L.place(h.place)}`}
                         items={[
-                          { label: h.place.kind === "factory" ? "Move from here" : "Bring back to factory", onSelect: () => onAction({ type: "move", itemId: item.id, from: h.place, to: h.place.kind === "factory" ? undefined : { kind: "factory" } }) },
+                          { label: h.place.kind === "factory" ? "Send to a site (returnable challan)" : "Bring back to factory", onSelect: () => onAction({ type: "move", itemId: item.id, from: h.place, to: h.place.kind === "factory" ? undefined : { kind: "factory" } }) },
+                          ...(h.place.kind === "factory" ? [{ label: "Move to office / repair", onSelect: () => onAction({ type: "move", itemId: item.id, from: h.place, to: { kind: "office" } }) }] : []),
                           { label: "Write off (lost / damaged)", onSelect: () => onAction({ type: "write_off", itemId: item.id, from: h.place }), danger: true },
                         ]}
                       />
@@ -289,7 +290,7 @@ export function InventoryPage() {
                 <Icon icon={PackagePlus} />
                 Add units
               </Button>
-              <Button variant="primary" onClick={() => setDialog({ type: "move" })}>
+              <Button variant="primary" onClick={() => router.push("/challans/new?kind=returnable")}>
                 <Icon icon={ArrowRightLeft} />
                 Move
               </Button>
@@ -445,6 +446,9 @@ export function InventoryPage() {
           onAction={(s) => {
             // Issues to a project go out with a delivery challan.
             if (s.type === "issue" && "itemId" in s && s.itemId) return router.push(`/challans/new?item=${s.itemId}`);
+            // Tools go out to a site with a returnable item challan (moves with a set destination stay in the dialog).
+            if (s.type === "move" && !s.to && s.from?.kind !== "site")
+              return router.push(`/challans/new?kind=returnable${s.itemId ? `&item=${s.itemId}` : ""}${s.from ? `&from=${s.from.kind}` : ""}`);
             setOpenItem(null);
             setDialog(s);
           }}

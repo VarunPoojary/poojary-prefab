@@ -2,11 +2,12 @@ import { roleHasPage } from "@/lib/auth/roles";
 import { CrmNotFoundError, ValidationError, type Client } from "@/lib/crm/types";
 import type { Actor, LocalInventoryRepository } from "@/lib/inventory/local-repo";
 import { balances, storeQty } from "@/lib/inventory/rules";
+import type { Place } from "@/lib/inventory/types";
 import { todayIso } from "@/lib/projects/rules";
 import { ProjectForbiddenError, type Project } from "@/lib/projects/types";
 import { appStorage, type KeyValueStorage } from "@/lib/storage";
 import type { ChallanRepository } from "./repository";
-import { defaultsFromProject, formatChallanCode, matchesChallan, stockLines, validateChallan } from "./rules";
+import { CHALLAN_TITLE, defaultsFromProject, formatChallanCode, matchesChallan, normaliseChallan, stockLines, validateChallan } from "./rules";
 import type { ChallanAccess, ChallanFilters, ChallanInput, ChallanPrefill, ChallanProjectOption, ChallanStockItem, DeliveryChallan } from "./types";
 
 export const CHALLANS_KEY = "pppl.challans.v1";
@@ -53,7 +54,7 @@ export class LocalChallanRepository implements ChallanRepository {
   private all(): DeliveryChallan[] {
     try {
       const v = JSON.parse(this.storage().getItem(CHALLANS_KEY) ?? "[]");
-      return Array.isArray(v) ? (v as DeliveryChallan[]) : [];
+      return Array.isArray(v) ? (v as DeliveryChallan[]).map(normaliseChallan) : [];
     } catch {
       return [];
     }
@@ -92,6 +93,11 @@ export class LocalChallanRepository implements ChallanRepository {
   /** Checks the input and returns it cleaned up. `keepProject`: the challan's own project may have closed since. */
   private clean(input: ChallanInput, keepProject?: string): ChallanInput {
     const c: ChallanInput = clone(input);
+    if (c.kind !== "returnable") c.kind = "delivery";
+    if (c.kind === "delivery") {
+      c.from = null;
+      c.expectedReturn = null;
+    } else c.expectedReturn = c.expectedReturn || null;
     c.groups = c.groups.map((g) => ({
       ...g,
       heading: g.heading.trim(),
@@ -145,8 +151,12 @@ export class LocalChallanRepository implements ChallanRepository {
     const b = balances(this.o.inventory.readAllTxns());
     return this.o.inventory
       .readAllItems()
-      .filter((i) => i.kind === "variable" && !i.archived)
-      .map((i) => ({ id: i.id, code: i.code, name: i.name, spec: i.spec, unit: i.unit, inStore: storeQty(b, i.id) }))
+      .filter((i) => !i.archived)
+      .map((i) => {
+        const at: Record<string, number> = {};
+        for (const [k, q] of b) if (k.startsWith(`${i.id}|`) && q > 1e-9) at[k.slice(i.id.length + 1)] = q;
+        return { id: i.id, code: i.code, name: i.name, spec: i.spec, unit: i.unit, kind: i.kind, inStore: storeQty(b, i.id), at };
+      })
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
@@ -155,13 +165,15 @@ export class LocalChallanRepository implements ChallanRepository {
     const c = this.clean(input);
     const year = Number(c.date.slice(0, 4)) || new Date(this.now()).getFullYear();
     const counters = this.counters();
-    const n = (counters[String(year)] ?? 0) + 1;
+    // Each kind has its own numbers (delivery challans keep the plain year key they started with).
+    const key = c.kind === "returnable" ? `RC-${year}` : String(year);
+    const n = (counters[key] ?? 0) + 1;
     const at = this.iso();
-    const ch: DeliveryChallan = { ...c, id: newId(), code: formatChallanCode(year, n), txnId: null, createdAt: at, createdBy: a.id, updatedAt: at, updatedBy: a.id };
+    const ch: DeliveryChallan = { ...c, id: newId(), code: formatChallanCode(c.kind, year, n), txnId: null, createdAt: at, createdBy: a.id, updatedAt: at, updatedBy: a.id };
     const lines = stockLines(ch);
-    // The stock entry first: if the store is short, nothing is saved and the number isn't used up.
-    if (lines.length) ch.txnId = this.o.inventory.challanIssue(a, { challanId: ch.id, code: ch.code, date: ch.date, projectId: ch.projectId, lines }).id;
-    this.storage().setItem(CHALLAN_COUNTERS_KEY, JSON.stringify({ ...counters, [String(year)]: n }));
+    // The stock entry first: if the stock is short, nothing is saved and the number isn't used up.
+    if (lines.length) ch.txnId = this.o.inventory.challanIssue(a, this.entry(ch, lines)).id;
+    this.storage().setItem(CHALLAN_COUNTERS_KEY, JSON.stringify({ ...counters, [key]: n }));
     this.save([...this.all(), ch]);
     return clone(ch);
   }
@@ -169,14 +181,15 @@ export class LocalChallanRepository implements ChallanRepository {
   async update(id: string, input: ChallanInput): Promise<DeliveryChallan> {
     const a = await this.editor();
     const cur = this.find(id);
-    const c = this.clean(input, cur.projectId);
+    // The kind is fixed once saved: it decides the number and the kind of stock entry.
+    const c = this.clean({ ...input, kind: cur.kind }, cur.projectId);
     const next: DeliveryChallan = { ...cur, ...c, updatedAt: this.iso(), updatedBy: a.id };
     const lines = stockLines(next);
     const txn = cur.txnId ? this.o.inventory.readAllTxns().find((t) => t.id === cur.txnId && !t.cancelled) : undefined;
-    const issue = { challanId: cur.id, code: cur.code, date: next.date, projectId: next.projectId, lines };
+    const issue = this.entry(next, lines);
     if (txn && lines.length) this.o.inventory.reviseChallanIssue(a, txn.id, issue);
     else if (txn) {
-      this.o.inventory.voidChallanIssue(a, txn.id, `No stock items left on delivery challan ${cur.code}`);
+      this.o.inventory.voidChallanIssue(a, txn.id, `No stock items left on ${CHALLAN_TITLE[cur.kind].toLowerCase()} ${cur.code}`);
       next.txnId = null;
     } else if (lines.length) next.txnId = this.o.inventory.challanIssue(a, issue).id;
     else next.txnId = null;
@@ -186,10 +199,17 @@ export class LocalChallanRepository implements ChallanRepository {
 
   async remove(id: string): Promise<void> {
     const a = await this.actor();
-    if (a.role !== "admin") throw new ProjectForbiddenError("Only admins can delete a delivery challan.");
+    if (a.role !== "admin") throw new ProjectForbiddenError("Only admins can delete a challan.");
     const cur = this.find(id);
-    if (cur.txnId) this.o.inventory.voidChallanIssue(a, cur.txnId, `Delivery challan ${cur.code} deleted`);
+    if (cur.txnId) this.o.inventory.voidChallanIssue(a, cur.txnId, `${CHALLAN_TITLE[cur.kind]} ${cur.code} deleted`);
     this.save(this.all().filter((x) => x.id !== id));
+  }
+
+  /** The inventory entry for a challan: an issue from the store, or (returnable) a move of tools to the site. */
+  private entry(c: DeliveryChallan, lines: ReturnType<typeof stockLines>) {
+    const title = CHALLAN_TITLE[c.kind].replace(/^(w)(.*)$/, (_, f: string, r: string) => f + r.toLowerCase());
+    const move = c.kind === "returnable" ? { from: (c.from ?? { kind: "factory" }) as Place, expectedReturn: c.expectedReturn } : undefined;
+    return { challanId: c.id, code: c.code, title, date: c.date, projectId: c.projectId, lines, move };
   }
 
   readAllChallans() {

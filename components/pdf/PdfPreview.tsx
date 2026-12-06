@@ -15,7 +15,7 @@ export async function renderChallanBlob(c: ChallanDoc): Promise<Blob> {
 }
 
 export async function downloadChallan(c: ChallanDoc) {
-  await saveBlob(await renderChallanBlob(c), `Delivery Challan ${c.code || "draft"}.pdf`);
+  await saveBlob(await renderChallanBlob(c), `${c.kind === "returnable" ? "Returnable Item Challan" : "Delivery Challan"} ${c.code || "draft"}.pdf`);
 }
 
 export async function downloadQuotation(q: Quotation, fileName: string) {

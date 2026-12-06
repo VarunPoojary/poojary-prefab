@@ -1,14 +1,32 @@
 import type { Client } from "@/lib/crm/types";
 import type { TxnLine } from "@/lib/inventory/types";
 import type { Project } from "@/lib/projects/types";
-import type { ChallanFilters, ChallanGroup, ChallanInput, ChallanLine, ChallanParty, ChallanRefs, DeliveryChallan } from "./types";
+import type { ChallanFilters, ChallanGroup, ChallanInput, ChallanKind, ChallanLine, ChallanParty, ChallanRefs, DeliveryChallan } from "./types";
 
 /* Pure delivery challan rules. Unit-tested in challans.test.ts. */
 
-export const formatChallanCode = (year: number, n: number) => `DC-${year}-${String(n).padStart(4, "0")}`;
+export const CHALLAN_PREFIX: Record<ChallanKind, string> = { delivery: "DC", returnable: "RC" };
+export const formatChallanCode = (kind: ChallanKind, year: number, n: number) => `${CHALLAN_PREFIX[kind]}-${year}-${String(n).padStart(4, "0")}`;
+
+/** Title printed on the challan, and the name used in the app. */
+export const CHALLAN_TITLE: Record<ChallanKind, string> = { delivery: "Delivery Challan", returnable: "Returnable Item Challan" };
+/** Delivery: variable stock items. Returnable: company tools (permanent items). */
+export const CHALLAN_ITEM_KIND: Record<ChallanKind, "variable" | "permanent"> = { delivery: "variable", returnable: "permanent" };
 
 export const DEFAULT_HEADING = "Prefabricated Building Material";
 export const DEFAULT_HSN = "940600";
+export const RETURNABLE_HEADING = "Tools and Equipment (Returnable)";
+export const GROUP_DEFAULTS: Record<ChallanKind, { heading: string; hsn: string }> = {
+  delivery: { heading: DEFAULT_HEADING, hsn: DEFAULT_HSN },
+  returnable: { heading: RETURNABLE_HEADING, hsn: "" },
+};
+
+/** Where returnable tools may leave from. */
+export const RETURNABLE_FROM = [
+  { kind: "factory", label: "Factory" },
+  { kind: "office", label: "Office" },
+  { kind: "repair", label: "Under repair" },
+] as const;
 
 let seq = 0;
 export const lineId = (p = "dl") => `${p}_${Date.now().toString(36)}_${(++seq).toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -30,20 +48,26 @@ export const emptyRefs = (): ChallanRefs => ({
   termsOfDelivery: "",
 });
 
-export const newGroup = (): ChallanGroup => ({ id: lineId("dg"), heading: DEFAULT_HEADING, hsn: DEFAULT_HSN, qty: 1, unit: "Nos", rate: null, items: [] });
+export const newGroup = (kind: ChallanKind = "delivery"): ChallanGroup => ({ id: lineId("dg"), ...GROUP_DEFAULTS[kind], qty: 1, unit: "Nos", rate: null, items: [] });
 
 export const newLine = (kind: ChallanLine["kind"], o: Partial<ChallanLine> = {}): ChallanLine => ({ id: lineId(), kind, itemId: null, description: "", qty: null, unit: "Nos", ...o });
 
-export const emptyChallan = (date: string): ChallanInput => ({
+export const emptyChallan = (date: string, kind: ChallanKind = "delivery"): ChallanInput => ({
+  kind,
+  from: kind === "returnable" ? { kind: "factory" } : null,
+  expectedReturn: null,
   date,
   projectId: "",
   shipTo: emptyParty(),
   billTo: emptyParty(),
   refs: emptyRefs(),
   showPrices: false,
-  groups: [newGroup()],
+  groups: [newGroup(kind)],
   notes: "",
 });
+
+/** Challans saved before returnable challans existed are delivery challans. */
+export const normaliseChallan = <T extends Partial<Pick<DeliveryChallan, "kind" | "from" | "expectedReturn">>>(c: T) => ({ ...c, kind: c.kind ?? "delivery", from: c.from ?? null, expectedReturn: c.expectedReturn ?? null }) as T & Pick<DeliveryChallan, "kind" | "from" | "expectedReturn">;
 
 /** GST state codes. */
 export const STATE_CODES: Record<string, string> = {
@@ -148,6 +172,10 @@ export function validateChallan(c: ChallanInput, today: string): string[] {
   else if (c.date > today) issues.push("The challan date can't be in the future.");
   if (!c.shipTo.name.trim()) issues.push("Enter the consignee (Ship to).");
   if (!c.groups.length) issues.push("Add at least one row of goods.");
+  if (c.kind === "returnable") {
+    if (!c.from || c.from.kind === "site") issues.push("Choose where the tools leave from.");
+    if (c.expectedReturn && c.date && c.expectedReturn < c.date) issues.push("The return date can't be before the challan date.");
+  }
   c.groups.forEach((g, i) => {
     const n = c.groups.length > 1 ? ` (row ${i + 1})` : "";
     if (!g.heading.trim()) issues.push(`Enter the description of goods${n}.`);
@@ -164,6 +192,7 @@ export function validateChallan(c: ChallanInput, today: string): string[] {
 }
 
 export function matchesChallan(c: DeliveryChallan, f: ChallanFilters, projectLabel: (id: string) => string = () => ""): boolean {
+  if (f.kind && c.kind !== f.kind) return false;
   if (f.projectId && c.projectId !== f.projectId) return false;
   if (f.from && c.date < f.from) return false;
   if (f.to && c.date > f.to) return false;

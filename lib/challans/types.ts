@@ -1,3 +1,5 @@
+import type { Place } from "@/lib/inventory/types";
+
 /*
  * Delivery challans: the paper that goes with material sent to a project site. Laid out like the Tally
  * delivery note the company already uses. Stock lines are issued from the store through the inventory ledger
@@ -51,9 +53,16 @@ export interface ChallanGroup {
   items: ChallanLine[];
 }
 
+/**
+ * "delivery": variable stock (material) issued from the store and used at the site.
+ * "returnable": company tools (permanent items) moved to the site, to come back.
+ */
+export type ChallanKind = "delivery" | "returnable";
+
 export interface DeliveryChallan {
   id: string;
-  /** DC-2026-0001 */
+  kind: ChallanKind;
+  /** DC-2026-0001 (delivery) / RC-2026-0001 (returnable) */
   code: string;
   /** YYYY-MM-DD */
   date: string;
@@ -65,7 +74,11 @@ export interface DeliveryChallan {
   showPrices: boolean;
   groups: ChallanGroup[];
   notes: string;
-  /** The inventory issue entry for the stock lines (none when the challan has only extra lines). */
+  /** Returnable: where the tools leave from (factory, office or repair). */
+  from: Place | null;
+  /** Returnable: when the tools should be back (optional). */
+  expectedReturn: string | null;
+  /** The inventory entry (an issue, or a move for returnable) for the stock lines (none when the challan has only extra lines). */
   txnId: string | null;
   createdAt: string;
   createdBy: string;
@@ -73,9 +86,10 @@ export interface DeliveryChallan {
   updatedBy: string;
 }
 
-export type ChallanInput = Pick<DeliveryChallan, "date" | "projectId" | "shipTo" | "billTo" | "refs" | "showPrices" | "groups" | "notes">;
+export type ChallanInput = Pick<DeliveryChallan, "kind" | "from" | "expectedReturn" | "date" | "projectId" | "shipTo" | "billTo" | "refs" | "showPrices" | "groups" | "notes">;
 
 export interface ChallanFilters {
+  kind?: ChallanKind;
   search?: string;
   projectId?: string;
   from?: string;
@@ -111,5 +125,9 @@ export interface ChallanStockItem {
   spec: string;
   /** Settings → Lists → Inventory units value. */
   unit: string;
+  kind: "variable" | "permanent";
+  /** Store balance (variable items). */
   inStore: number;
+  /** Units at each place, by place key ("factory", "office", "repair", "site:<id>"). */
+  at: Record<string, number>;
 }
