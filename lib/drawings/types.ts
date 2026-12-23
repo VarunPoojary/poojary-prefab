@@ -1,4 +1,6 @@
 import type { ProjectStatus } from "@/lib/projects/types";
+import type { Calibration, MeasureKind } from "./measure/measure";
+import type { Point } from "./view";
 
 /* A drawing is a project document of a type ticked "Drawing" in Settings; its older versions are its earlier revisions. */
 
@@ -28,6 +30,46 @@ export interface DrawingSheet {
   height: number;
   /** Fingerprint of what is drawn; null when it can't be compared (scans). */
   hash: string | null;
+}
+
+/** Scale of one sheet (id = sheet id). Kept apart from the sheet, so naming a sheet and setting its scale can't undo each other. */
+export interface SheetScale {
+  id: string;
+  projectId: string;
+  docId: string;
+  calibration: Calibration;
+  /** Came from an earlier revision whose sheet is not known to be drawn the same. */
+  needsReview: boolean;
+  by: string;
+  at: string;
+}
+
+/** Only the points are stored: the reading always follows the sheet's scale. */
+export interface Measurement {
+  id: string;
+  projectId: string;
+  docId: string;
+  sheetId: string;
+  kind: MeasureKind;
+  /** 0–1 of the sheet, from the top left. */
+  points: Point[];
+  label: string;
+  createdBy: string;
+  createdAt: string;
+  needsReview: boolean;
+  /** Id of the first measurement this one was copied from, its own id when it is that one. */
+  root: string;
+  /** Deleted ones are kept, so that a copy from an earlier revision does not bring them back. */
+  deletedAt: string | null;
+}
+
+export interface MeasurementInput {
+  /** Set when changing a saved one. */
+  id?: string;
+  sheetId: string;
+  kind: MeasureKind;
+  points: Point[];
+  label: string;
 }
 
 export type SheetInput = Pick<DrawingSheet, "page" | "number" | "width" | "height" | "hash">;
@@ -70,8 +112,10 @@ export interface Drawing {
 export interface DrawingAccess {
   /** Admin and the project manager. */
   canApprove: boolean;
-  /** Admin, project manager, site engineers and the Design page: sheet names (later: scale). */
+  /** Admin, project manager, site engineers and the Design page: sheet names and scale. */
   canEdit: boolean;
+  /** Everyone on the team as well: save measurements. */
+  canMeasure: boolean;
   /** Admin or on the project's team; false for the design team on other projects. */
   onTeam: boolean;
 }
@@ -87,5 +131,7 @@ export interface OpenDrawing {
   revision: DrawingRevision;
   /** In page order. Empty until the file has been read once. */
   sheets: DrawingSheet[];
+  scales: SheetScale[];
+  measurements: Measurement[];
   access: DrawingAccess;
 }

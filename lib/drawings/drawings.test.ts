@@ -14,7 +14,8 @@ import { LocalSettingsRepository } from "@/lib/settings/local-repo";
 import { SETTINGS_KEY, SettingsStore } from "@/lib/settings/store";
 import { memoryStorage } from "@/lib/storage";
 import { collectionKind } from "@/lib/supabase/collections";
-import { DRAWING_SHEETS_KEY, DRAWINGS_KEY, LocalDrawingRepository } from "./local-repo";
+import { matchSheets, type SheetInfo } from "./carry-over";
+import { DRAWING_MEASUREMENTS_KEY, DRAWING_SCALES_KEY, DRAWING_SHEETS_KEY, DRAWINGS_KEY, LocalDrawingRepository } from "./local-repo";
 import { DrawingFileError, readPdfSheets } from "./read-drawing";
 import { guessSheetNumber } from "./sheet-number";
 import type { SheetInput } from "./types";
@@ -108,7 +109,7 @@ describe("who may do what", () => {
     const { repo, actor, notifications, projects, id, upload } = await setup();
     const doc = await upload("R0");
     actor.current = site;
-    expect((await repo.list(id)).access).toEqual({ canApprove: false, canEdit: true, onTeam: true });
+    expect((await repo.list(id)).access).toEqual({ canApprove: false, canEdit: true, canMeasure: true, onTeam: true });
     await expect(repo.setApproval(id, doc, "erection")).rejects.toThrow(/project manager/);
     actor.current = pm;
     await repo.setApproval(id, doc, "erection");
@@ -131,7 +132,7 @@ describe("who may do what", () => {
 
     setRoleSource(() => [...DEFAULT_ROLES, { id: "designer", name: "Design", pages: ["design"] }]);
     actor.current = { id: "u_sneha", role: "designer" };
-    expect((await repo.list(id)).access).toEqual({ canApprove: false, canEdit: true, onTeam: false });
+    expect((await repo.list(id)).access).toEqual({ canApprove: false, canEdit: true, canMeasure: true, onTeam: false });
     await expect(repo.setApproval(id, doc, "erection")).rejects.toThrow(/approve/);
     await expect(repo.list(closed)).rejects.toThrow(/team/);
     expect(canAccessPath(actor.current, `/projects/${id}/drawings/${doc}`)).toBe(true);
@@ -161,7 +162,102 @@ describe("sheets", () => {
     const doc = await upload("R0");
     await expect(repo.saveSheets(id, doc, [])).rejects.toThrow(/could not be read/);
     await expect(repo.saveSheets(id, "other", sheets("A"))).rejects.toThrow();
-    for (const k of [DRAWINGS_KEY, DRAWING_SHEETS_KEY]) expect(collectionKind(k)).toEqual({ kind: "rows", idField: "id" });
+    for (const k of [DRAWINGS_KEY, DRAWING_SHEETS_KEY, DRAWING_SCALES_KEY, DRAWING_MEASUREMENTS_KEY]) expect(collectionKind(k)).toEqual({ kind: "rows", idField: "id" });
+  });
+});
+
+const line = [{ x: 0.1, y: 0.5 }, { x: 0.6, y: 0.5 }];
+const bay = { method: "twoPoint" as const, a: line[0], b: line[1], realMm: 7500 };
+const hashed = (hash: string | null, ...numbers: string[]) => sheets(...numbers).map((s) => ({ ...s, hash }));
+
+describe("scale and measurements", () => {
+  it("need a sensible scale, and are changed only by their owner, the project manager or Admin", async () => {
+    const { repo, actor, id, upload } = await setup();
+    const doc = await upload("R0", undefined, { name: "GA.pdf" });
+    const photo = await upload("", undefined, { name: "Site.jpg" });
+    await repo.saveSheets(id, doc, sheets("GA-01"));
+    await repo.saveSheets(id, photo, sheets(""));
+    const distance = { sheetId: `${doc}:p1`, kind: "distance" as const, points: line, label: " Bay 1 " };
+    actor.current = site;
+    await expect(repo.saveMeasurement(id, distance)).rejects.toThrow(/Set the scale/);
+    await expect(repo.setScale(id, distance.sheetId, { ...bay, b: bay.a })).rejects.toThrow(/apart/);
+    await expect(repo.setScale(id, distance.sheetId, { ...bay, realMm: 0 })).rejects.toThrow(/real length/);
+    await expect(repo.setScale(id, distance.sheetId, { method: "scale", ratio: NaN })).rejects.toThrow(/1:5000/);
+    await expect(repo.setScale(id, `${photo}:p1`, { method: "scale", ratio: 100 })).rejects.toThrow(/photo/);
+    await repo.setScale(id, distance.sheetId, bay);
+
+    actor.current = pm;
+    const theirs = await repo.saveMeasurement(id, distance);
+    expect(theirs).toMatchObject({ label: "Bay 1", createdBy: "u_priya", needsReview: false });
+    await expect(repo.saveMeasurement(id, { ...distance, points: [line[0]] })).rejects.toThrow(/points/);
+    await expect(repo.saveMeasurement(id, { ...distance, points: [line[0], { x: 2, y: 0 }] })).rejects.toThrow(/on the sheet/);
+
+    actor.current = site;
+    await expect(repo.deleteMeasurement(id, theirs.id)).rejects.toThrow(/Only the person/);
+    const own = await repo.saveMeasurement(id, distance);
+    actor.current = pm;
+    await repo.saveMeasurement(id, { ...distance, id: own.id, label: "Bay 2" });
+    await repo.deleteMeasurement(id, theirs.id);
+    const open = await repo.open(id, doc);
+    expect(open.measurements.map((m) => [m.label, m.createdBy])).toEqual([["Bay 2", "u_rahul"]]);
+    expect(open.scales[0]).toMatchObject({ by: "u_rahul", needsReview: false });
+    actor.current = outsider;
+    await expect(repo.saveMeasurement(id, distance)).rejects.toThrow(/team/);
+    await expect(repo.setScale(id, distance.sheetId, bay)).rejects.toThrow(/team/);
+  });
+
+  it("follow to the next revision once, marked for checking when the sheet changed", async () => {
+    const { repo, data, id, upload } = await setup();
+    const save = (doc: string, page: number, label: string) => repo.saveMeasurement(id, { sheetId: `${doc}:p${page}`, kind: "distance", points: line, label });
+    const labels = async (doc: string) => (await repo.open(id, doc)).measurements.map((m) => [m.label, m.sheetId.split(":")[1], m.needsReview]);
+    const r0 = await upload("R0");
+    await repo.saveSheets(id, r0, [...hashed("same", "GA-01"), { ...hashed("old", "GA-02")[0], page: 2 }]);
+    await repo.setScale(id, `${r0}:p1`, bay);
+    await repo.setScale(id, `${r0}:p2`, bay);
+    await save(r0, 1, "unchanged");
+    await save(r0, 2, "changed");
+    await repo.setApproval(id, r0, "erection");
+
+    // The pages have changed places.
+    const r1 = await upload("R1", r0);
+    await repo.saveSheets(id, r1, [...hashed("new", "GA-02"), { ...hashed("same", "GA-01")[0], page: 2 }]);
+    expect(await labels(r1)).toEqual([["unchanged", "p2", false], ["changed", "p1", true]]);
+    expect((await repo.open(id, r1)).scales.map((s) => [s.id.split(":")[1], s.needsReview]).sort()).toEqual([["p1", true], ["p2", false]]);
+
+    // Measured on R0 while R1 waits, and one copy deleted on R1.
+    await save(r0, 1, "late");
+    const [first, second] = (await repo.open(id, r1)).measurements;
+    await repo.deleteMeasurement(id, first.id);
+    await repo.confirmMeasurement(id, second.id);
+    await repo.confirmScale(id, `${r1}:p1`);
+    await repo.setApproval(id, r1, "fabrication");
+    await repo.setApproval(id, r1, "erection");
+    expect(await labels(r1)).toEqual([["changed", "p1", false], ["late", "p2", false]]);
+    expect((await repo.open(id, r1)).scales.every((s) => !s.needsReview)).toBe(true);
+    expect(await labels(r0)).toHaveLength(3);
+
+    // What was deleted on R1 does not come back on R2 from R0. Two devices reading R2 at once make the same ids.
+    const r2 = await upload("R2", r1);
+    const before = data.getItem(DRAWING_MEASUREMENTS_KEY)!;
+    await repo.saveSheets(id, r2, hashed("new", "GA-02", "GA-01"));
+    expect((await labels(r2)).map((l) => l[0])).toEqual(["changed", "late"]);
+    const ids = (await repo.open(id, r2)).measurements.map((m) => m.id);
+    data.setItem(DRAWING_MEASUREMENTS_KEY, before);
+    await repo.setApproval(id, r2, "erection");
+    expect((await repo.open(id, r2)).measurements.map((m) => m.id)).toEqual(ids);
+  });
+
+  it("do not take the scale to another page size", async () => {
+    const { repo, id, upload } = await setup();
+    const r0 = await upload("R0");
+    await repo.saveSheets(id, r0, sheets("GA-01"));
+    await repo.setScale(id, `${r0}:p1`, bay);
+    await repo.saveMeasurement(id, { sheetId: `${r0}:p1`, kind: "distance", points: line, label: "" });
+    const r1 = await upload("R1", r0);
+    await repo.saveSheets(id, r1, sheets("GA-01").map((s) => ({ ...s, width: 200 })));
+    const open = await repo.open(id, r1);
+    expect(open.scales).toEqual([]);
+    expect(open.measurements).toHaveLength(1);
   });
 });
 
@@ -180,6 +276,22 @@ describe("the Drawing tick in Settings", () => {
 });
 
 /* The tests below come from PEBSetu. */
+
+describe("matching sheets of two revisions", () => {
+  const s = (id: string, page: number, number: string, hash: string | null = "same", width = 100): SheetInfo => ({ id, page, number, hash, width, height: 50 });
+  const run = (a: SheetInfo[], b: SheetInfo[]) => matchSheets(a, b).map((m) => [m.from.id, m.to?.id ?? null, m.needsReview]);
+  it("follows the sheet number when pages are reordered", () =>
+    expect(run([s("a1", 1, "GA-01"), s("a2", 2, "GA-02")], [s("b1", 1, "GA-02"), s("b2", 2, "ga 01")])).toEqual([["a1", "b2", false], ["a2", "b1", false]]));
+  it("uses the page when there is no number", () => expect(run([s("a", 1, "")], [s("b", 1, "GA-01")])).toEqual([["a", "b", false]]));
+  it("does not match a different drawing", () => expect(run([s("a", 1, "GA-01")], [s("b", 1, "AB-01")])).toEqual([["a", null, true]]));
+  it("asks for a review when the drawing changed, cannot be compared, or has another page size", () => {
+    for (const next of [s("b", 1, "GA-01", "other"), s("b", 1, "GA-01", null), s("b", 1, "GA-01", "same", 200)])
+      expect(run([s("a", 1, "GA-01")], [next])).toEqual([["a", "b", true]]);
+    expect(run([s("a", 1, "GA-01", null)], [s("b", 1, "GA-01", null)])).toEqual([["a", "b", true]]);
+  });
+  it("does not trust a number that is used twice", () =>
+    expect(run([s("a1", 1, "GA-01"), s("a2", 2, "GA-01")], [s("b1", 1, "GA-01"), s("b2", 2, "GA-01")])).toEqual([["a1", "b1", false], ["a2", "b2", false]]));
+});
 
 describe("view", () => {
   const sheet = { width: 2384, height: 1684 };

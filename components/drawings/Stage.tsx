@@ -3,18 +3,35 @@
 import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icons";
-import { clampView, fitView, pinch, zoomAt, type Point, type Size, type View } from "@/lib/drawings/view";
+import { clampView, fitView, onSheet, pinch, toScreen, toSheet, zoomAt, type Point, type Size, type View } from "@/lib/drawings/view";
 import type { PDFPageProxy } from "./pdf";
 import { PdfSurface } from "./PdfSurface";
+
+/** What the things drawn on top of the sheet need to know. */
+export interface Overlay {
+  view: View;
+  screen: Size;
+  /** Sheet point to screen point. */
+  place: (p: Point) => Point;
+}
 
 /** Movement of a finger or the mouse, px, before it counts as a drag. */
 const DRAG_PX = 8;
 
 /** One sheet that can be dragged, pinched and zoomed. */
-export function Stage({ sheet, source, children }: {
+export function Stage({ sheet, source, aiming, onTap, onHover, overlay, aside, children }: {
   sheet: Size;
   /** A PDF page, or the address of a photographed drawing. null while it is loading. */
   source: PDFPageProxy | string | null;
+  /** True while a tap places a point. */
+  aiming: boolean;
+  /** A tap that is not a drag, with the point as 0–1 of the sheet. */
+  onTap: (p: Point, view: View, touch: boolean) => void;
+  /** Mouse only: the point under the cursor, or null when it leaves. */
+  onHover: (p: Point | null, view: View) => void;
+  overlay: (o: Overlay) => React.ReactNode;
+  /** Docked beside the sheet (under it on a phone) rather than over it, so every point stays within reach. */
+  aside: (view: View) => React.ReactNode;
   /** Shown over the sheet, outside the area that listens for drags and the mouse wheel. */
   children?: React.ReactNode;
 }) {
@@ -73,7 +90,10 @@ export function Stage({ sheet, source, children }: {
 
   function move(e: React.PointerEvent) {
     const from = fingers.current.get(e.pointerId);
-    if (!from) return;
+    if (!from) {
+      if (view && e.pointerType === "mouse") onHover(toSheet(local(e), view, sheet), view);
+      return;
+    }
     const to = local(e);
     const others = [...fingers.current].filter(([id]) => id !== e.pointerId).map(([, p]) => p);
     travelled.current += Math.hypot(to.x - from.x, to.y - from.y);
@@ -83,12 +103,18 @@ export function Stage({ sheet, source, children }: {
     else if (!others.length) change((v, s) => clampView({ ...v, x: v.x + to.x - from.x, y: v.y + to.y - from.y }, sheet, s));
   }
 
-  const up = (e: React.PointerEvent) => void fingers.current.delete(e.pointerId);
+  function up(e: React.PointerEvent) {
+    if (!fingers.current.delete(e.pointerId) || !view) return;
+    if (e.type !== "pointerup" || e.button !== 0 || travelled.current >= DRAG_PX) return;
+    const p = toSheet(local(e), view, sheet);
+    if (onSheet(p)) onTap(p, view, e.pointerType !== "mouse");
+  }
 
   const zoom = (factor: number) => change((v, s) => zoomAt(v, { x: s.width / 2, y: s.height / 2 }, factor, sheet, s));
   const pan = (x: number, y: number) => change((v, s) => clampView({ ...v, x: v.x + x, y: v.y + y }, sheet, s));
 
   function key(e: React.KeyboardEvent) {
+    if (e.target !== e.currentTarget) return;
     const actions: Record<string, () => void> = {
       "+": () => zoom(1.5), "=": () => zoom(1.5), "-": () => zoom(1 / 1.5), "0": () => setMoved(null),
       ArrowLeft: () => pan(80, 0), ArrowRight: () => pan(-80, 0), ArrowUp: () => pan(0, 80), ArrowDown: () => pan(0, -80),
@@ -100,57 +126,63 @@ export function Stage({ sheet, source, children }: {
 
   const tool = "flex h-11 w-11 items-center justify-center bg-white text-slate-700 transition-colors hover:bg-slate-100";
   return (
-    <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-slate-300">
-      <div
-        ref={box}
-        role="application"
-        aria-label="Drawing sheet. Use + and - to zoom, arrow keys to move, 0 to fit."
-        tabIndex={0}
-        data-testid="stage"
-        className="absolute inset-0 cursor-grab touch-none select-none overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-700 active:cursor-grabbing"
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={up}
-        onDoubleClick={(e) => {
-          const at = local(e);
-          change((v, s) => zoomAt(v, at, 2, sheet, s));
-        }}
-        onKeyDown={key}
-      >
-        {view && screen && source ? (
-          typeof source === "string" ? (
-            // eslint-disable-next-line @next/next/no-img-element -- a stored file, not a public image
-            <img
-              src={source}
-              alt=""
-              draggable={false}
-              onLoad={markReady}
-              className="absolute left-0 top-0 max-w-none origin-top-left"
-              style={{ width: sheet.width, height: sheet.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
-            />
-          ) : (
-            <PdfSurface page={source} sheet={sheet} screen={screen} view={view} onReady={markReady} />
-          )
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
+      <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-slate-300">
+        <div
+          ref={box}
+          role="application"
+          aria-label="Drawing sheet. Use + and - to zoom, arrow keys to move, 0 to fit."
+          tabIndex={0}
+          data-testid="stage"
+          className={`absolute inset-0 touch-none select-none overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-700 ${aiming ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing"}`}
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerCancel={up}
+          onPointerLeave={() => view && onHover(null, view)}
+          onDoubleClick={(e) => {
+            if (aiming) return;
+            const at = local(e);
+            change((v, s) => zoomAt(v, at, 2, sheet, s));
+          }}
+          onKeyDown={key}
+        >
+          {view && screen && source ? (
+            typeof source === "string" ? (
+              // eslint-disable-next-line @next/next/no-img-element -- a stored file, not a public image
+              <img
+                src={source}
+                alt=""
+                draggable={false}
+                onLoad={markReady}
+                className="absolute left-0 top-0 max-w-none origin-top-left"
+                style={{ width: sheet.width, height: sheet.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
+              />
+            ) : (
+              <PdfSurface page={source} sheet={sheet} screen={screen} view={view} onReady={markReady} />
+            )
+          ) : null}
+          {view && screen && source ? overlay({ view, screen, place: (p) => toScreen(p, view, sheet) }) : null}
+        </div>
+        {!ready ? (
+          <p role="status" className="pointer-events-none absolute inset-x-0 top-1/3 text-center text-sm font-medium text-slate-700">
+            <span className="rounded-lg bg-white px-4 py-2">Opening the sheet…</span>
+          </p>
         ) : null}
+        <div className="absolute right-3 top-3 grid divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-300">
+          <button type="button" className={tool} aria-label="Zoom in" onClick={() => zoom(1.5)}>
+            <Icon icon={ZoomIn} size={18} />
+          </button>
+          <button type="button" className={tool} aria-label="Zoom out" onClick={() => zoom(1 / 1.5)}>
+            <Icon icon={ZoomOut} size={18} />
+          </button>
+          <button type="button" className={tool} aria-label="Fit to screen" onClick={() => setMoved(null)}>
+            <Icon icon={Maximize} size={18} />
+          </button>
+        </div>
+        {children}
       </div>
-      {!ready ? (
-        <p role="status" className="pointer-events-none absolute inset-x-0 top-1/3 text-center text-sm font-medium text-slate-700">
-          <span className="rounded-lg bg-white px-4 py-2">Opening the sheet…</span>
-        </p>
-      ) : null}
-      <div className="absolute right-3 top-3 grid divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-300">
-        <button type="button" className={tool} aria-label="Zoom in" onClick={() => zoom(1.5)}>
-          <Icon icon={ZoomIn} size={18} />
-        </button>
-        <button type="button" className={tool} aria-label="Zoom out" onClick={() => zoom(1 / 1.5)}>
-          <Icon icon={ZoomOut} size={18} />
-        </button>
-        <button type="button" className={tool} aria-label="Fit to screen" onClick={() => setMoved(null)}>
-          <Icon icon={Maximize} size={18} />
-        </button>
-      </div>
-      {children}
+      {view ? aside(view) : null}
     </div>
   );
 }

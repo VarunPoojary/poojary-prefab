@@ -304,9 +304,18 @@ admins and roles with the Payroll page (needs `20261128000000_custom_roles.sql`)
     sheet list with small pictures, sheet numbers read from the title block (editable, and kept for the next revision),
     revision picker. PDFs and photos (JPG, PNG, WebP) open; DWG / DXF are download-only. The first opening reads the
     sheets once on that device and saves them for everyone.
+  - **Measure** – set each sheet's scale from a dimension written on it (or the printed 1:N, PDFs only); the app warns when the
+    result is not a usual drawing scale. Then distance, area (m² and sq ft), roof slope and angle. Taps snap to grid crossings,
+    corners and bolt centres; a magnifier shows the exact point, and points can be dragged or moved with arrows. Saved
+    measurements store only their points, so they follow the scale. Scans and photos have no lines to snap to.
+  - **New revision:** scale and measurements are copied to the matching sheet (same number, else same page) when it is first
+    opened, and again on approval for anything added meanwhile. They are marked *To check* unless the sheet is drawn exactly
+    the same. Another page size needs its scale set again.
+  - Site engineers, the design team, the project manager and Admin set the scale. Everyone on the team can save measurements
+    while the project is active or on hold; others' measurements are changed only by the project manager and Admin.
   - Team members and Admin can open drawings, roles with the **Design** page those of active and on-hold projects. Site
     engineers and the design team can name sheets but not approve.
-  - Code: `lib/drawings/` (rules, storage), `components/drawings/` (screens). PDF.js loads its fonts and decoders from
+  - Code: `lib/drawings/` (rules, storage; `measure/` has the maths and snapping), `components/drawings/` (screens). PDF.js loads its fonts and decoders from
     `public/pdfjs`, copied by `scripts/copy-pdfjs.mjs` after `npm install` and before a build.
 - **Progress tab** – 6 stage cards (weights 10 / 40 / 10 / 30 / 5 / 5, admin-editable, total 100; *Not applicable*
   rescales the others); planned stage dates (*Suggest dates*); tasks (Quantity with unit + total, or Percent); phone

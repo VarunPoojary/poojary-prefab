@@ -12,7 +12,7 @@ import type { Employee, Login } from "@/lib/employees/types";
 import { LocalExpenseRepository } from "@/lib/expenses/local-repo";
 import { LocalInventoryRepository } from "@/lib/inventory/local-repo";
 import { CHALLAN_COUNTERS_KEY, CHALLANS_KEY } from "@/lib/challans/local-repo";
-import { DRAWING_SHEETS_KEY, DRAWINGS_KEY } from "@/lib/drawings/local-repo";
+import { DRAWING_MEASUREMENTS_KEY, DRAWING_SCALES_KEY, DRAWING_SHEETS_KEY, DRAWINGS_KEY } from "@/lib/drawings/local-repo";
 import { NotificationStore } from "@/lib/notifications/store";
 import { LocalPayrollRepository } from "@/lib/payroll/local-repo";
 import { LocalProjectRepository, type Actor } from "@/lib/projects/local-repo";
@@ -65,9 +65,11 @@ export async function buildDemoData(now = Date.now()): Promise<StartingData> {
   // Delivery challans start empty (they are made from real stock).
   data.setItem(CHALLANS_KEY, "[]");
   data.setItem(CHALLAN_COUNTERS_KEY, "{}");
-  // So do drawing approvals and sheets (they come from uploaded files).
+  // So do drawing approvals, sheets, scales and measurements (they come from uploaded files).
   data.setItem(DRAWINGS_KEY, "[]");
   data.setItem(DRAWING_SHEETS_KEY, "[]");
+  data.setItem(DRAWING_SCALES_KEY, "[]");
+  data.setItem(DRAWING_MEASUREMENTS_KEY, "[]");
 
   const logins: StartingData["logins"] = [];
   const stored = people.logins();

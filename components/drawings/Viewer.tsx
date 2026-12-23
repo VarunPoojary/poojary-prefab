@@ -3,7 +3,7 @@
 import { ArrowLeft, ChevronLeft, ChevronRight, Download, LayoutList, Pencil, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { ErrorList } from "@/components/crm/ui";
 import { useFileUrl } from "@/components/files/Files";
 import { useToast } from "@/components/Providers";
@@ -17,7 +17,7 @@ import { openFile } from "@/lib/files";
 import { ApprovalBadge, ApprovalDialog, drawingHref } from "./bits";
 import { openStoredPdf, type PDFDocumentProxy, type PDFPageProxy } from "./pdf";
 import { SheetList, sheetTitle } from "./SheetList";
-import { Stage } from "./Stage";
+import { SheetView } from "./measure/SheetView";
 
 const iconButton = "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-40";
 
@@ -35,7 +35,6 @@ export function Viewer({ data, back }: { data: OpenDrawing; back: string }) {
   const sheet = sheets[index];
   const { doc, page, failed, retry } = usePdfPage(isPdf ? revision.fileId : null, sheet.page);
   const imageUrl = useFileUrl(isPdf ? null : { fileId: revision.fileId, name: revision.fileName });
-  const size = useMemo(() => ({ width: sheet.width, height: sheet.height }), [sheet.width, sheet.height]);
   const { current } = drawing;
   const usable = isApproved(revision.status);
   const newer = usable && drawing.revisions[0].docId !== revision.docId ? drawing.revisions[0] : null;
@@ -107,7 +106,14 @@ export function Viewer({ data, back }: { data: OpenDrawing; back: string }) {
         <nav aria-label="Sheets" className="hidden w-72 shrink-0 overflow-y-auto border-r border-slate-200 lg:block">
           {list}
         </nav>
-        <Stage key={sheet.id} sheet={size} source={failed ? null : isPdf ? page : imageUrl}>
+        <SheetView
+          key={sheet.id}
+          data={data}
+          sheet={sheet}
+          page={page}
+          source={failed ? null : isPdf ? page : imageUrl}
+          covered={listOpen}
+        >
           {failed ? (
             <div role="alert" className="absolute inset-x-4 top-1/4 mx-auto max-w-sm space-y-3 rounded-xl border border-slate-200 bg-white p-5 text-sm">
               <p className="font-medium text-slate-900">This sheet could not be loaded. Check the connection and try again.</p>
@@ -115,7 +121,7 @@ export function Viewer({ data, back }: { data: OpenDrawing; back: string }) {
             </div>
           ) : null}
           {listOpen ? <div className="absolute inset-0 overflow-y-auto bg-white lg:hidden">{list}</div> : null}
-        </Stage>
+        </SheetView>
       </div>
 
       <footer className="flex items-center gap-1 border-t border-slate-200 px-1 py-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] sm:px-3">

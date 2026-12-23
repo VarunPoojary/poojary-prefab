@@ -34,5 +34,7 @@ function useDrawingMutation<A, R>(projectId: string, fn: (args: A) => Promise<R>
 export const useSaveSheets = (projectId: string) => useDrawingMutation(projectId, ({ docId, sheets }: { docId: string; sheets: SheetInput[] }) => drawingRepo.saveSheets(projectId, docId, sheets));
 export const useRenameSheet = (projectId: string) =>
   useDrawingMutation(projectId, ({ sheetId, ...input }: { sheetId: string; number: string; name: string }) => drawingRepo.renameSheet(projectId, sheetId, input));
+/** Runs one change to scales or measurements, then shows the new state. */
+export const useDrawingAction = (projectId: string) => useDrawingMutation(projectId, (change: () => Promise<unknown>) => change());
 export const useSetApproval = (projectId: string) =>
   useDrawingMutation(projectId, ({ docId, approval }: { docId: string; approval: Approval | null }) => drawingRepo.setApproval(projectId, docId, approval), true);
