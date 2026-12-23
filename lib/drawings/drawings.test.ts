@@ -9,17 +9,19 @@ import { canAccessPath } from "@/lib/navigation";
 import { NotificationStore } from "@/lib/notifications/store";
 import { DEFAULT_LISTS } from "@/lib/projects/config";
 import { LocalProjectRepository, type Actor } from "@/lib/projects/local-repo";
+import { todayIso } from "@/lib/projects/rules";
 import type { NewProjectDocument } from "@/lib/projects/types";
+import type { PhotoRef } from "@/lib/files/types";
 import { LocalSettingsRepository } from "@/lib/settings/local-repo";
 import { SETTINGS_KEY, SettingsStore } from "@/lib/settings/store";
 import { memoryStorage } from "@/lib/storage";
 import { collectionKind } from "@/lib/supabase/collections";
 import { matchSheets, type SheetInfo } from "./carry-over";
-import { DRAWING_MEASUREMENTS_KEY, DRAWING_SCALES_KEY, DRAWING_SHEETS_KEY, DRAWINGS_KEY, LocalDrawingRepository } from "./local-repo";
+import { BUILDING_GRIDS_KEY, DRAWING_MEASUREMENTS_KEY, DRAWING_SCALES_KEY, DRAWING_SHEETS_KEY, DRAWINGS_KEY, LocalDrawingRepository, PIN_PLACEMENTS_KEY, SITE_PINS_KEY } from "./local-repo";
 import { DrawingFileError, readPdfSheets } from "./read-drawing";
 import { guessSheetNumber } from "./sheet-number";
-import type { SheetInput } from "./types";
-import { clampView, fitView, pinch, toScreen, toSheet, zoomAt } from "./view";
+import type { EntryInput, SheetInput } from "./types";
+import { clampView, fitView, pinch, reveal, toScreen, toSheet, zoomAt } from "./view";
 
 const admin: Actor = { id: "u_admin", role: "admin" };
 const pm: Actor = { id: "u_priya", role: "staff" };
@@ -109,7 +111,7 @@ describe("who may do what", () => {
     const { repo, actor, notifications, projects, id, upload } = await setup();
     const doc = await upload("R0");
     actor.current = site;
-    expect((await repo.list(id)).access).toEqual({ canApprove: false, canEdit: true, canMeasure: true, onTeam: true });
+    expect((await repo.list(id)).access).toEqual({ canApprove: false, canEdit: true, canMeasure: true, canPin: true, onTeam: true });
     await expect(repo.setApproval(id, doc, "erection")).rejects.toThrow(/project manager/);
     actor.current = pm;
     await repo.setApproval(id, doc, "erection");
@@ -132,7 +134,7 @@ describe("who may do what", () => {
 
     setRoleSource(() => [...DEFAULT_ROLES, { id: "designer", name: "Design", pages: ["design"] }]);
     actor.current = { id: "u_sneha", role: "designer" };
-    expect((await repo.list(id)).access).toEqual({ canApprove: false, canEdit: true, canMeasure: true, onTeam: false });
+    expect((await repo.list(id)).access).toEqual({ canApprove: false, canEdit: true, canMeasure: true, canPin: false, onTeam: false });
     await expect(repo.setApproval(id, doc, "erection")).rejects.toThrow(/approve/);
     await expect(repo.list(closed)).rejects.toThrow(/team/);
     expect(canAccessPath(actor.current, `/projects/${id}/drawings/${doc}`)).toBe(true);
@@ -261,6 +263,119 @@ describe("scale and measurements", () => {
   });
 });
 
+describe("pins, photos and the building grid", () => {
+  const photo = (fileId: string, takenAt: string | null = null): PhotoRef => ({ fileId, name: `${fileId}.jpg`, type: "image/jpeg", size: 10, takenAt, uploadedAt: "" });
+  const entry = (text: string, o: Partial<EntryInput> = {}): EntryInput => ({ text, photos: [], mentions: [], stageKey: null, ...o });
+  const sheet = (hash: string, ...numbers: string[]) => sheets(...numbers).map((s) => ({ ...s, hash }));
+  const at = (docId: string, x = 0.5) => ({ sheetId: `${docId}:p1`, point: { x, y: 0.5 } });
+  const grid = { bays: Array(8).fill(7500), rows: [15000, 15000] };
+
+  it("keeps a pin's notes on the timeline, with one alert to people mentioned", async () => {
+    const { repo, projects, notifications, actor, id, upload } = await setup();
+    const doc = await upload("R0");
+    await repo.saveSheets(id, doc, sheet("a", "GA-01"));
+    await repo.setGrid(id, grid);
+    actor.current = site;
+    const pin = await repo.addPin(id, { ...entry("Bolt hole off by 5 mm", { photos: [photo("f1")], mentions: ["u_priya"], stageKey: "erection" }), place: { type: "grid", ref: "B-3" }, at: at(doc) });
+    actor.current = pm;
+    await repo.addToPin(id, pin, entry("Ream it to 22 mm"));
+    const [shown] = (await repo.open(id, doc)).pins;
+    expect(shown).toMatchObject({ id: pin, place: { type: "grid", ref: "B-3" }, x: 0.5, needsReview: false });
+    expect(shown.entries.map((e) => [e.text, e.by])).toEqual([["Bolt hole off by 5 mm", "u_rahul"], ["Ream it to 22 mm", "u_priya"]]);
+    const notes = (await projects.events(id, { types: ["note"] })).items.filter((e) => e.pinId === pin);
+    expect(notes).toHaveLength(2);
+    expect((await notifications.list("u_priya")).filter((n) => n.href === `/projects/${id}/photos?pin=${pin}`)).toHaveLength(1);
+
+    // Deleted from the timeline: the pin goes with its last note.
+    actor.current = admin;
+    for (const e of shown.entries) await projects.deleteNote(id, e.id);
+    expect((await repo.open(id, doc)).pins).toEqual([]);
+    expect((await repo.photos(id)).pins).toEqual([]);
+  });
+
+  it("refuses empty notes, places off the grid and points off the sheet, and then saves nothing", async () => {
+    const { repo, projects, data, id, upload } = await setup();
+    const doc = await upload("R0");
+    await repo.saveSheets(id, doc, sheet("a", "GA-01"));
+    const before = (await projects.events(id, { limit: 500 })).items.length;
+    const place = { type: "bay" as const, ref: "3-4" };
+    await expect(repo.addPin(id, { ...entry("x"), place, at: null })).rejects.toThrow(/grid first/);
+    await expect(repo.setGrid(id, { bays: [], rows: [1] })).rejects.toThrow();
+    await repo.setGrid(id, grid);
+    await expect(repo.addPin(id, { ...entry("x"), place: { type: "bay", ref: "3-9" }, at: null })).rejects.toThrow(/not on this building/);
+    await expect(repo.addPin(id, { ...entry(" "), place, at: null })).rejects.toThrow(/Write a note/);
+    await expect(repo.addPin(id, { ...entry("x", { mentions: ["u_sneha"] }), place, at: null })).rejects.toThrow(/mention/);
+    await expect(repo.addPin(id, { ...entry("x"), place, at: { sheetId: `${doc}:p1`, point: { x: 1.2, y: 0 } } })).rejects.toThrow(/on the sheet/);
+    expect((await projects.events(id, { limit: 500 })).items).toHaveLength(before);
+    expect(data.getItem(SITE_PINS_KEY)).toBeNull();
+    for (const k of [SITE_PINS_KEY, PIN_PLACEMENTS_KEY, BUILDING_GRIDS_KEY]) expect(collectionKind(k)).toEqual({ kind: "rows", idField: "id" });
+  });
+
+  it("lets the team add, but only its author or people who edit sheets move a pin", async () => {
+    const { repo, projects, actor, id, closed, upload } = await setup();
+    const doc = await upload("R0");
+    await repo.saveSheets(id, doc, sheet("a", "GA-01"));
+    const pin = await repo.addPin(id, { ...entry("mine"), place: null, at: at(doc) });
+    const p = projects.readAllProjects().find((x) => x.id === id)!;
+    const helper = p.team.find((m) => ![p.projectManagerId, "u_rahul", "u_admin"].includes(m.employeeId) && m.role !== "site")!.employeeId;
+    actor.current = { id: helper, role: "staff" };
+    await expect(repo.movePin(id, pin, { place: null, at: at(doc, 0.2) })).rejects.toThrow(/Only the person/);
+    actor.current = site;
+    await repo.movePin(id, pin, { place: null, at: at(doc, 0.2) });
+    expect((await repo.open(id, doc)).pins[0].x).toBe(0.2);
+
+    // The design team sees the drawing, but not the team's notes.
+    actor.current = outsider;
+    await expect(repo.photos(id)).rejects.toThrow(/team/);
+    setRoleSource(() => [...DEFAULT_ROLES, { id: "designer", name: "Designer", pages: ["design"] }]);
+    actor.current = { id: "u_sneha", role: "designer" };
+    expect((await repo.open(id, doc)).pins).toEqual([]);
+    await expect(repo.addToPin(id, pin, entry("hello"))).rejects.toThrow(/project team/);
+
+    actor.current = admin;
+    const done = projects.readAllProjects().find((x) => x.id === closed)!;
+    actor.current = { id: done.projectManagerId, role: "staff" };
+    await expect(repo.addPin(closed, { ...entry("late"), place: null, at: null })).rejects.toThrow();
+  });
+
+  it("copies pins to the next revision once, and opens them on the revision to build from", async () => {
+    const { repo, id, upload } = await setup();
+    const r0 = await upload("R0");
+    await repo.saveSheets(id, r0, sheet("old", "GA-01"));
+    await repo.setApproval(id, r0, "erection");
+    const first = await repo.addPin(id, { ...entry("first"), place: null, at: at(r0) });
+    const r1 = await upload("R1", r0);
+    await repo.saveSheets(id, r1, sheet("new", "GA-01"));
+    const onR1 = async () => (await repo.open(id, r1)).pins.map((x) => [x.entries[0].text, x.needsReview]);
+    expect(await onR1()).toEqual([["first", true]]);
+    expect((await repo.photos(id)).pins[0].spot).toMatchObject({ docId: r0, revision: "R0", sheet: "GA-01" });
+    await repo.confirmPin(id, r1, first);
+    // Pinned on R0 while R1 waited for approval.
+    await repo.addPin(id, { ...entry("late"), place: null, at: at(r0) });
+    await repo.setApproval(id, r1, "erection");
+    await repo.setApproval(id, r1, "fabrication");
+    expect(await onR1()).toEqual([["first", false], ["late", true]]);
+    expect((await repo.photos(id)).pins.map((x) => x.spot?.docId)).toEqual([r1, r1]);
+  });
+
+  it("collects photos of notes and progress updates, newest day first", async () => {
+    const { repo, projects, actor, id } = await setup();
+    await repo.setGrid(id, grid);
+    const p = projects.readAllProjects().find((x) => x.id === id)!;
+    const count = (await repo.photos(id)).photos.length;
+    await repo.addPin(id, { ...entry("Rafter", { photos: [photo("p1", "2020-01-02T09:00")], stageKey: "erection" }), place: { type: "bay", ref: "3-4" }, at: null });
+    await projects.addNote(id, { text: "Plain note", tag: "general", mentions: [], files: [photo("p2"), { ...photo("doc"), type: "application/pdf" }] });
+    const stage = p.stages.find((s) => s.tasks.some((t) => t.measure === "percent" && t.completed < 90 && !s.notApplicable))!;
+    const task = stage.tasks.find((t) => t.measure === "percent" && t.completed < 90)!;
+    actor.current = admin;
+    await projects.addUpdate(id, task.id, { workDate: todayIso(), value: task.completed + 1, remarks: "going on", delayReason: "other", photos: [photo("p3")] });
+    const { photos } = await repo.photos(id);
+    expect(photos).toHaveLength(count + 3);
+    expect(photos.at(-1)).toMatchObject({ day: "2020-01-02", stageKey: "erection", pin: { place: { type: "bay", ref: "3-4" } } });
+    expect(photos.find((x) => x.photo.fileId === "p3")).toMatchObject({ stageKey: stage.key, day: todayIso(), pin: null, text: `${task.name}: going on` });
+  });
+});
+
 describe("the Drawing tick in Settings", () => {
   it("is on for the app's drawing types in settings saved before it existed, and stays off once unticked", async () => {
     const { data, settings, actor } = await setup();
@@ -323,6 +438,15 @@ describe("view", () => {
     const next = pinch(view, [a, b], [a2, b2], sheet, phone);
     expect(toSheet(a2, next, sheet).x).toBeCloseTo(toSheet(a, view, sheet).x, 6);
     expect(toSheet(b2, next, sheet).x).toBeCloseTo(toSheet(b, view, sheet).x, 6);
+  });
+  it("brings a hidden point back into sight, and leaves a visible one where it is", () => {
+    const [sheet, screen] = [{ width: 1000, height: 500 }, { width: 375, height: 300 }];
+    const view = zoomAt(fitView(sheet, screen), { x: 0, y: 0 }, 6, sheet, screen);
+    const hidden = { x: 0.6, y: 0.6 };
+    const at = toScreen(hidden, reveal(view, hidden, sheet, screen), sheet);
+    expect([at.x, at.y].map(Math.round)).toEqual([188, 150]);
+    const seen = toSheet({ x: 188, y: 150 }, view, sheet);
+    expect(reveal(view, seen, sheet, screen)).toBe(view);
   });
   it("never lets the sheet leave the screen", () => {
     const view = clampView({ scale: 1, x: 99_999, y: -99_999 }, sheet, phone);

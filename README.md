@@ -313,10 +313,21 @@ admins and roles with the Payroll page (needs `20261128000000_custom_roles.sql`)
     the same. Another page size needs its scale set again.
   - Site engineers, the design team, the project manager and Admin set the scale. Everyone on the team can save measurements
     while the project is active or on hold; others' measurements are changed only by the project manager and Admin.
+  - **Pins** – *Add photo or note*, then tap the place: photos, a note, the stage, people to tell, and the grid point, frame or bay.
+    When the building grid is set, the app reads the grid bubbles of a PDF sheet and suggests the place. A pin's notes are
+    ordinary timeline notes (F. Timeline, with *Show the place*), so mentions, editing and deleting work the same; a pin goes
+    when its last note is deleted. Pins are copied to a new revision like measurements. Everyone on the team adds pins while the
+    project is active or on hold; the author, site engineers, the design team, the project manager and Admin move them. The
+    design team does not see pins on projects it is not on the team of.
   - Team members and Admin can open drawings, roles with the **Design** page those of active and on-hold projects. Site
     engineers and the design team can name sheets but not approve.
-  - Code: `lib/drawings/` (rules, storage; `measure/` has the maths and snapping), `components/drawings/` (screens). PDF.js loads its fonts and decoders from
+  - Code: `lib/drawings/` (rules, storage; `measure/` has the maths and snapping), `lib/building/` (grid and places), `components/drawings/` (screens). PDF.js loads its fonts and decoders from
     `public/pdfjs`, copied by `scripts/copy-pdfjs.mjs` after `npm install` and before a build.
+- **Photos tab** – all site photos of the project by day (when taken, else when added): from pins, timeline notes and progress
+  updates, filtered by stage, bay and drawing; and the list of pins. Photos and notes can also be added here without a drawing.
+  **Building grid**: length and width (from the building size in B. Details) with bay and end wall column spacings, equal
+  (`7.5`) or in order (`1@6, 6@7.5, 1@6`). Frames are numbered along the length and rows lettered across the width, without I and
+  O. Set by the same people as the scale. Code: `components/site/`.
 - **Progress tab** – 6 stage cards (weights 10 / 40 / 10 / 30 / 5 / 5, admin-editable, total 100; *Not applicable*
   rescales the others); planned stage dates (*Suggest dates*); tasks (Quantity with unit + total, or Percent); phone
   friendly **+ Update** (backdating allowed, no future dates, never above the total, negative corrections admin-only

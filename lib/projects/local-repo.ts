@@ -219,6 +219,11 @@ export class LocalProjectRepository implements ProjectRepository {
     return clone(this.updates());
   }
 
+  /** Notes of one project, oldest first. Never money or manager-only entries. The caller checks who may see the project. */
+  readNotes(projectId: string): ProjectEvent[] {
+    return clone(this.allEvents().filter((e) => e.projectId === projectId && e.type === "note" && !e.adminOnly && !e.audience)).sort((x, y) => x.at.localeCompare(y.at));
+  }
+
   /* ---------- dashboards ---------- */
 
   async dashboardData(page: DashboardPage): Promise<DashboardData> {
@@ -1285,7 +1290,8 @@ export class LocalProjectRepository implements ProjectRepository {
     const mentions = [...new Set(note.mentions)].filter((m) => m !== a.id);
     for (const m of mentions) if (!onTeam(p, m, this.today())) throw new ValidationError(["You can only mention current project team members."]);
     const e = this.event(id, a.id, { type: "note", text: note.text.trim(), tag: note.tag || "general", mentions, files: note.files, source: { kind: "note", id: "" } });
-    e.source = { kind: "note", id: e.id };
+    e.source = { kind: "note", id: e.id, ...(note.stageKey ? { stageKey: note.stageKey } : {}) };
+    if (note.pinId) e.pinId = note.pinId;
     this.log([e]);
     const author = this.o.people.employees().find((x) => x.id === a.id)?.fullName ?? "Someone";
     this.o.notifications.push(
@@ -1294,7 +1300,7 @@ export class LocalProjectRepository implements ProjectRepository {
         kind: "mention" as const,
         title: `${author} mentioned you on ${p.code}`,
         body: note.text.trim().slice(0, 140),
-        href: `/projects/${id}/details#timeline`,
+        href: note.pinId ? `/projects/${id}/photos?pin=${note.pinId}` : `/projects/${id}/details#timeline`,
         key: `mention:${e.id}`,
       })),
     );

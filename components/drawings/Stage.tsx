@@ -3,7 +3,7 @@
 import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icons";
-import { clampView, fitView, onSheet, pinch, toScreen, toSheet, zoomAt, type Point, type Size, type View } from "@/lib/drawings/view";
+import { clampView, fitView, onSheet, pinch, reveal, toScreen, toSheet, zoomAt, type Point, type Size, type View } from "@/lib/drawings/view";
 import type { PDFPageProxy } from "./pdf";
 import { PdfSurface } from "./PdfSurface";
 
@@ -19,12 +19,14 @@ export interface Overlay {
 const DRAG_PX = 8;
 
 /** One sheet that can be dragged, pinched and zoomed. */
-export function Stage({ sheet, source, aiming, onTap, onHover, overlay, aside, children }: {
+export function Stage({ sheet, source, aiming, focus, onTap, onHover, overlay, aside, children }: {
   sheet: Size;
   /** A PDF page, or the address of a photographed drawing. null while it is loading. */
   source: PDFPageProxy | string | null;
   /** True while a tap places a point. */
   aiming: boolean;
+  /** Kept in sight when the area changes size, e.g. when a panel opens under it on a phone. */
+  focus?: Point | null;
   /** A tap that is not a drag, with the point as 0–1 of the sheet. */
   onTap: (p: Point, view: View, touch: boolean) => void;
   /** Mouse only: the point under the cursor, or null when it leaves. */
@@ -38,6 +40,7 @@ export function Stage({ sheet, source, aiming, onTap, onHover, overlay, aside, c
   const box = useRef<HTMLDivElement>(null);
   const fingers = useRef(new Map<number, Point>());
   const travelled = useRef(0);
+  const focused = useRef<Point | null>(null);
   const [screen, setScreen] = useState<Size | null>(null);
   // null = fitted, and it stays fitted when the phone is turned.
   const [moved, setMoved] = useState<View | null>(null);
@@ -48,11 +51,20 @@ export function Stage({ sheet, source, aiming, onTap, onHover, overlay, aside, c
   const markReady = useCallback(() => setReady(true), []);
 
   useEffect(() => {
+    focused.current = focus ?? null;
+  }, [focus]);
+
+  useEffect(() => {
     const el = box.current!;
-    const observer = new ResizeObserver(() => setScreen({ width: el.clientWidth, height: el.clientHeight }));
+    const observer = new ResizeObserver(() => {
+      const size = { width: el.clientWidth, height: el.clientHeight };
+      setScreen(size);
+      const keep = focused.current;
+      if (keep) setMoved((old) => old && reveal(old, keep, sheet, size));
+    });
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [sheet]);
 
   const change = useCallback(
     (next: (view: View, screen: Size) => View) => {

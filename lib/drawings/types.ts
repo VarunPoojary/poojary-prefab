@@ -1,4 +1,6 @@
-import type { ProjectStatus } from "@/lib/projects/types";
+import type { Place } from "@/lib/building/place";
+import type { PhotoRef } from "@/lib/files/types";
+import type { ProjectEvent, ProjectStatus, StageKey } from "@/lib/projects/types";
 import type { Calibration, MeasureKind } from "./measure/measure";
 import type { Point } from "./view";
 
@@ -72,6 +74,100 @@ export interface MeasurementInput {
   label: string;
 }
 
+/** Grid of the project's building (id = project id): every spacing in order, whole mm. */
+export interface SiteGrid {
+  id: string;
+  /** Between frames, from grid 1. */
+  bays: number[];
+  /** Between end wall columns, from grid A. */
+  rows: number[];
+  by: string;
+  at: string;
+}
+
+/** A place where photos and notes were added. These are ordinary timeline notes that carry the pin's id. */
+export interface SitePin {
+  id: string;
+  projectId: string;
+  /** null: no grid position given. */
+  place: Place | null;
+  createdBy: string;
+  createdAt: string;
+}
+
+/** Where a pin sits on one revision of a drawing. id = `<document id>:<pin id>`, so copying twice makes no duplicates. */
+export interface PinPlacement {
+  id: string;
+  projectId: string;
+  pinId: string;
+  docId: string;
+  sheetId: string;
+  /** 0–1 of the sheet, from the top left. */
+  x: number;
+  y: number;
+  /** Came from an earlier revision whose sheet is not known to be drawn the same. */
+  needsReview: boolean;
+}
+
+export interface PinView extends SitePin {
+  /** Oldest first, never empty: a pin whose notes are all deleted is not shown. */
+  entries: ProjectEvent[];
+}
+export type SheetPin = PinView & Pick<PinPlacement, "sheetId" | "x" | "y" | "needsReview">;
+
+/** The drawing a pin is opened on: the revision to build from if it is there, else the newest one that has it. */
+export interface PinSpot {
+  drawingId: string;
+  title: string;
+  docId: string;
+  revision: string;
+  page: number;
+  sheet: string;
+}
+export type ListedPin = PinView & { spot: PinSpot | null };
+
+export interface SitePhoto {
+  photo: PhotoRef;
+  /** Caption: the note, or the task and remarks of a progress update. */
+  text: string;
+  by: string;
+  /** YYYY-MM-DD: when it was taken, or added when the photo doesn't say. */
+  day: string;
+  stageKey: StageKey | null;
+  pin: ListedPin | null;
+}
+
+/** What the "add photo or note" form needs to know about the project. */
+export interface SiteContext {
+  projectId: string;
+  grid: SiteGrid | null;
+  /** From the project's building size, metres. */
+  size: { length: number | null; width: number | null };
+  stages: StageKey[];
+  /** The stage the project is in now. */
+  stage: StageKey | null;
+  /** People who can be mentioned. */
+  team: string[];
+}
+
+export interface EntryInput {
+  text: string;
+  photos: PhotoRef[];
+  mentions: string[];
+  stageKey: StageKey | null;
+}
+export interface SheetPoint {
+  sheetId: string;
+  point: Point;
+}
+
+export interface ProjectPhotos {
+  photos: SitePhoto[];
+  pins: ListedPin[];
+  site: SiteContext;
+  access: DrawingAccess;
+}
+
 export type SheetInput = Pick<DrawingSheet, "page" | "number" | "width" | "height" | "hash">;
 
 /**
@@ -116,6 +212,8 @@ export interface DrawingAccess {
   canEdit: boolean;
   /** Everyone on the team as well: save measurements. */
   canMeasure: boolean;
+  /** Add photos and notes. Timeline notes belong to the team, so not the design team on other projects. */
+  canPin: boolean;
   /** Admin or on the project's team; false for the design team on other projects. */
   onTeam: boolean;
 }
@@ -133,5 +231,8 @@ export interface OpenDrawing {
   sheets: DrawingSheet[];
   scales: SheetScale[];
   measurements: Measurement[];
+  /** Empty for people who are not on the team. */
+  pins: SheetPin[];
+  site: SiteContext;
   access: DrawingAccess;
 }

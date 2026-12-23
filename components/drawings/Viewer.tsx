@@ -112,6 +112,7 @@ export function Viewer({ data, back }: { data: OpenDrawing; back: string }) {
           sheet={sheet}
           page={page}
           source={failed ? null : isPdf ? page : imageUrl}
+          pin={params.get("pin")}
           covered={listOpen}
         >
           {failed ? (

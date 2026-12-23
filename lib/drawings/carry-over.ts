@@ -1,4 +1,4 @@
-import type { DrawingSheet, Measurement, SheetScale } from "./types";
+import type { DrawingSheet, Measurement, PinPlacement, SheetScale } from "./types";
 
 export type SheetInfo = Pick<DrawingSheet, "id" | "page" | "number" | "width" | "height" | "hash">;
 export type SheetMatch = { from: SheetInfo; to: SheetInfo | null; needsReview: boolean };
@@ -49,15 +49,16 @@ export function matchSheets(before: SheetInfo[], after: SheetInfo[]): SheetMatch
 }
 
 /**
- * Scales and measurements to add to a revision, from the revisions before it (`older`, newest first). The old ones stay where
+ * Scales, measurements and pins to add to a revision, from the revisions before it (`older`, newest first). The old ones stay where
  * they are. The copies have fixed ids, so two devices opening a new revision at the same moment make the same records.
  */
-export function carryOver({ docId, older, sheets, scales, measurements }: { docId: string; older: string[]; sheets: DrawingSheet[]; scales: SheetScale[]; measurements: Measurement[] }) {
+export function carryOver({ docId, older, sheets, scales, measurements, placements }: { docId: string; older: string[]; sheets: DrawingSheet[]; scales: SheetScale[]; measurements: Measurement[]; placements: PinPlacement[] }) {
   const target = sheets.filter((s) => s.docId === docId);
   const hasScale = new Set(scales.filter((s) => s.docId === docId).map((s) => s.id));
   // Deleted ones count too: what was removed on a newer revision does not come back from an older one.
   const known = new Set(measurements.filter((m) => m.docId === docId).map((m) => m.root));
-  const added = { scales: [] as SheetScale[], measurements: [] as Measurement[] };
+  const pinned = new Set(placements.filter((x) => x.docId === docId).map((x) => x.pinId));
+  const added = { scales: [] as SheetScale[], measurements: [] as Measurement[], placements: [] as PinPlacement[] };
   if (!target.length) return added;
 
   for (const from of older) {
@@ -74,6 +75,11 @@ export function carryOver({ docId, older, sheets, scales, measurements }: { docI
         if (m.sheetId !== match.from.id || known.has(m.root)) continue;
         known.add(m.root);
         if (!m.deletedAt) added.measurements.push({ ...m, id: `${docId}:${m.root}`, docId, sheetId: to.id, needsReview: match.needsReview || m.needsReview });
+      }
+      for (const x of placements) {
+        if (x.sheetId !== match.from.id || pinned.has(x.pinId)) continue;
+        pinned.add(x.pinId);
+        added.placements.push({ ...x, id: `${docId}:${x.pinId}`, docId, sheetId: to.id, needsReview: match.needsReview || x.needsReview });
       }
     }
   }

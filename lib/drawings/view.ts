@@ -20,6 +20,14 @@ export function fitView(sheet: Size, screen: Size): View {
   return { scale, x: (screen.width - sheet.width * scale) / 2, y: (screen.height - sheet.height * scale) / 2 };
 }
 
+/** Brings a point of the sheet to the middle if it is near the edge or outside. */
+export function reveal(view: View, p: Point, sheet: Size, screen: Size): View {
+  const at = toScreen(p, view, sheet);
+  const edge = 48;
+  if (at.x >= edge && at.y >= edge && at.x <= screen.width - edge && at.y <= screen.height - edge) return view;
+  return clampView({ ...view, x: view.x + screen.width / 2 - at.x, y: view.y + screen.height / 2 - at.y }, sheet, screen);
+}
+
 /** Keeps the zoom in range and at least a quarter of the screen covered, so the sheet cannot get lost. */
 export function clampView(view: View, sheet: Size, screen: Size): View {
   const fit = fitView(sheet, screen).scale;

@@ -12,7 +12,7 @@ import type { Employee, Login } from "@/lib/employees/types";
 import { LocalExpenseRepository } from "@/lib/expenses/local-repo";
 import { LocalInventoryRepository } from "@/lib/inventory/local-repo";
 import { CHALLAN_COUNTERS_KEY, CHALLANS_KEY } from "@/lib/challans/local-repo";
-import { DRAWING_MEASUREMENTS_KEY, DRAWING_SCALES_KEY, DRAWING_SHEETS_KEY, DRAWINGS_KEY } from "@/lib/drawings/local-repo";
+import { BUILDING_GRIDS_KEY, DRAWING_MEASUREMENTS_KEY, DRAWING_SCALES_KEY, DRAWING_SHEETS_KEY, DRAWINGS_KEY, PIN_PLACEMENTS_KEY, SITE_PINS_KEY } from "@/lib/drawings/local-repo";
 import { NotificationStore } from "@/lib/notifications/store";
 import { LocalPayrollRepository } from "@/lib/payroll/local-repo";
 import { LocalProjectRepository, type Actor } from "@/lib/projects/local-repo";
@@ -65,11 +65,14 @@ export async function buildDemoData(now = Date.now()): Promise<StartingData> {
   // Delivery challans start empty (they are made from real stock).
   data.setItem(CHALLANS_KEY, "[]");
   data.setItem(CHALLAN_COUNTERS_KEY, "{}");
-  // So do drawing approvals, sheets, scales and measurements (they come from uploaded files).
+  // So do drawing approvals, sheets, scales, measurements and pins (they come from uploaded files), and building grids.
   data.setItem(DRAWINGS_KEY, "[]");
   data.setItem(DRAWING_SHEETS_KEY, "[]");
   data.setItem(DRAWING_SCALES_KEY, "[]");
   data.setItem(DRAWING_MEASUREMENTS_KEY, "[]");
+  data.setItem(SITE_PINS_KEY, "[]");
+  data.setItem(PIN_PLACEMENTS_KEY, "[]");
+  data.setItem(BUILDING_GRIDS_KEY, "[]");
 
   const logins: StartingData["logins"] = [];
   const stored = people.logins();

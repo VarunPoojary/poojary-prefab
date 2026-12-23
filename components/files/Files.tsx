@@ -95,7 +95,7 @@ export function PhotoThumbs({ photos, onRemove }: { photos: PhotoRef[]; onRemove
   );
 }
 
-function Lightbox({ photo, onClose }: { photo: PhotoRef; onClose: () => void }) {
+export function Lightbox({ photo, onClose, children }: { photo: PhotoRef; onClose: () => void; /** Shown under the photo, e.g. where it was taken. */ children?: React.ReactNode }) {
   const url = useFileUrl({ fileId: photo.fileId, name: photo.name });
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -110,6 +110,11 @@ function Lightbox({ photo, onClose }: { photo: PhotoRef; onClose: () => void }) 
       ) : (
         <p className="text-white">Loading…</p>
       )}
+      {children ? (
+        <div className="mt-3 max-w-xl text-center text-sm text-white" onClick={(e) => e.stopPropagation()}>
+          {children}
+        </div>
+      ) : null}
       <p className="mt-3 text-center text-sm text-white/80">
         {photo.name} · {formatBytes(photo.size)}
         {photo.originalSize && photo.originalSize > photo.size ? ` (original ${formatBytes(photo.originalSize)})` : ""}

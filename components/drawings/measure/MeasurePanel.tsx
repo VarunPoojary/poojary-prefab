@@ -13,10 +13,10 @@ import { formatDate } from "@/lib/format";
 import { draftResult, type Draft, type Measure } from "./use-measure";
 
 /** The height is fixed on phones: if it grew with its content, the sheet would jump between two taps. */
-const panelClass = "flex h-[46%] shrink-0 flex-col gap-3 overflow-y-auto border-t border-slate-300 bg-white p-4 text-sm text-slate-700 md:h-auto md:w-80 md:border-l md:border-t-0";
+export const panelClass = "flex h-[46%] shrink-0 flex-col gap-3 overflow-y-auto border-t border-slate-300 bg-white p-4 text-sm text-slate-700 md:h-auto md:w-80 md:border-l md:border-t-0";
 /** Stays in sight while the rest of a small panel scrolls. */
 const actionsClass = "sticky -bottom-4 -mx-4 -mb-4 mt-auto flex flex-wrap gap-2 border-t border-slate-200 bg-white px-4 py-3";
-const warningClass = "space-y-2 rounded-lg bg-amber-50 p-3 text-amber-900";
+export const warningClass = "space-y-2 rounded-lg bg-amber-50 p-3 text-amber-900";
 
 const KINDS: Record<MeasureKind, string> = { distance: "Distance", area: "Area", slope: "Roof slope", angle: "Angle" };
 
@@ -47,7 +47,7 @@ export function MeasurePanel(props: Props) {
   );
 }
 
-function Head({ title, onClose }: { title: string; onClose: () => void }) {
+export function Head({ title, onClose }: { title: string; onClose: () => void }) {
   return (
     <div className="flex items-center justify-between gap-2">
       <h2 className="min-w-0 truncate text-base font-medium text-slate-900">{title}</h2>

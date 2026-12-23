@@ -253,6 +253,8 @@ export interface ProjectEvent {
   /** "managers" = Admins and the project's site managers only (expense entries). */
   audience?: "managers";
   editedAt?: string;
+  /** Notes: the pin (place on a drawing or in the building) it was written at. */
+  pinId?: string;
 }
 
 /** Cross-project data for the Factory / Site dashboards. Money is always null. */
@@ -343,6 +345,9 @@ export interface NewNote {
   tag: string;
   mentions: string[];
   files: PhotoRef[];
+  /** Set by the drawings module. */
+  pinId?: string;
+  stageKey?: StageKey;
 }
 
 export interface EventListParams {

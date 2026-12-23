@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ErrorList, useUserName } from "@/components/crm/ui";
@@ -16,7 +17,7 @@ import { useEvents, useProjectMutation } from "@/lib/projects/hooks";
 import { onTeam, todayIso } from "@/lib/projects/rules";
 import type { EventType, NewNote, Project, ProjectEvent } from "@/lib/projects/types";
 import { useList } from "@/lib/settings/hooks";
-import { Paperclip, X } from "lucide-react";
+import { MapPin, Paperclip, X } from "lucide-react";
 
 /** Filter groups shown to users (Progress covers progress updates plus task and stage events). */
 const TYPE_FILTERS: { value: string; label: string; types: EventType[] }[] = [
@@ -240,6 +241,12 @@ function Entry({ e, project }: { e: ProjectEvent; project: Project }) {
             <Icon icon={Paperclip} size={14} className="mr-1 inline-block align-[-2px]" /><FileLink file={f} />
           </div>
         ))}
+        {e.pinId ? (
+          <Link href={`/projects/${project.id}/photos?pin=${e.pinId}`} className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-red-700 hover:underline">
+            <Icon icon={MapPin} size={12} />
+            Show the place
+          </Link>
+        ) : null}
         {(own || canDelete) && !editing ? (
           <div className="mt-1 flex gap-3 text-xs">
             {own ? (
