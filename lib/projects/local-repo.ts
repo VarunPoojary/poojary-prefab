@@ -7,6 +7,7 @@ import { activeAdminIds } from "@/lib/employees/rules";
 import type { PeopleStore } from "@/lib/employees/store";
 import type { NewNotification } from "@/lib/notifications/types";
 import type { NotificationStore } from "@/lib/notifications/store";
+import { blockedIssues, gateState, qualitySummary, readQuality } from "@/lib/quality/rules";
 import type { SettingsStore } from "@/lib/settings/store";
 import { appStorage, type KeyValueStorage } from "@/lib/storage";
 import { BUDGET_GROUPS, MAX_PROJECT_DOC_BYTES, MONEY_EVENT_TYPES, PAYMENT_MODES, PROJECT_DOC_EXTENSIONS, QUOTATION_DOC_TYPE, PROJECT_STATUSES, STAGES, stageMeta, type BudgetGroup } from "./config";
@@ -226,6 +227,18 @@ export class LocalProjectRepository implements ProjectRepository {
 
   /* ---------- dashboards ---------- */
 
+  private quality(projects: Project[]) {
+    const r = readQuality(this.storage());
+    const { checklists } = this.o.settings.read();
+    return Object.fromEntries(projects.map((p) => [p.id, qualitySummary(p.id, r, checklists, this.today())]));
+  }
+
+  /** The project's quality gate, when it is on, lets nobody move the handover forward while something is open. */
+  private checkGate(projectId: string) {
+    const issues = blockedIssues(gateState(projectId, readQuality(this.storage()), this.o.settings.read().checklists).blocking);
+    if (issues.length) throw new ValidationError(issues);
+  }
+
   async dashboardData(page: DashboardPage): Promise<DashboardData> {
     const a = await this.actor();
     if (!roleHasPage(a.role, page)) throw new ProjectForbiddenError("Your role doesn't include this dashboard.");
@@ -238,6 +251,7 @@ export class LocalProjectRepository implements ProjectRepository {
       updates: clone(this.updates().filter((u) => ids.has(u.projectId))),
       delays: clone(this.delays().filter((d) => ids.has(d.projectId))),
       clientNames: Object.fromEntries(this.o.sources.clients().map((c) => [c.id, c.name])),
+      quality: this.quality(projects),
     };
   }
 
@@ -254,6 +268,7 @@ export class LocalProjectRepository implements ProjectRepository {
       updates: clone(this.updates()),
       delays: clone(this.delays()),
       clientNames: Object.fromEntries(this.o.sources.clients().map((c) => [c.id, c.name])),
+      quality: this.quality(projects),
     };
   }
 
@@ -636,6 +651,7 @@ export class LocalProjectRepository implements ProjectRepository {
       const handover = p.stages.find((s) => s.key === "handover")!;
       if (status === "completed" && !handover.notApplicable && stagePct(handover) < 99.999)
         throw new ValidationError(["A project can be marked Completed only when Handover has reached 100%."]);
+      if (status === "completed") this.checkGate(id);
       const next: Project = {
         ...p,
         status,
@@ -1181,6 +1197,7 @@ export class LocalProjectRepository implements ProjectRepository {
     if (stage.notApplicable) throw new ValidationError(["This stage is marked Not applicable."]);
     const check = checkUpdate(task, input, { today: this.today(), isAdmin: a.role === "admin" });
     if (check.issues.length) throw new ValidationError(check.issues);
+    if (stage.key === "handover" && check.delta > 0) this.checkGate(id);
     const before = stagePct(stage);
     const update: ProgressUpdate = {
       id: input.id || newId("upd"),
@@ -1292,6 +1309,7 @@ export class LocalProjectRepository implements ProjectRepository {
     const e = this.event(id, a.id, { type: "note", text: note.text.trim(), tag: note.tag || "general", mentions, files: note.files, source: { kind: "note", id: "" } });
     e.source = { kind: "note", id: e.id, ...(note.stageKey ? { stageKey: note.stageKey } : {}) };
     if (note.pinId) e.pinId = note.pinId;
+    if (note.repair) e.repair = true;
     this.log([e]);
     const author = this.o.people.employees().find((x) => x.id === a.id)?.fullName ?? "Someone";
     this.o.notifications.push(

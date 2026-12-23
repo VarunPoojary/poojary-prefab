@@ -31,6 +31,7 @@ export function PinEntries({ pin, site, canPin, onGone }: { pin: PinView; site: 
             <p className="text-xs text-slate-500">
               <span className="font-medium text-slate-700">{userName(e.by)}</span> · {formatDateTime(e.at)}
               {e.source?.stageKey ? ` · ${stageMeta(e.source.stageKey).short}` : ""}
+              {e.repair ? " · after the repair" : ""}
               {e.editedAt ? " · edited" : ""}
             </p>
             {e.text || e.mentions.length ? (
@@ -50,7 +51,7 @@ export function PinEntries({ pin, site, canPin, onGone }: { pin: PinView; site: 
                 className="text-xs text-slate-500 hover:text-red-700"
                 disabled={action.isPending}
                 onClick={() => {
-                  const last = pin.entries.length === 1;
+                  const last = pin.entries.length === 1 && !pin.snagId;
                   if (window.confirm(last ? "Delete this note? It is the only one here, so the pin is removed too." : "Delete this note?"))
                     run(() => projectRepo.deleteNote(site.projectId, e.id), last ? onGone : undefined);
                 }}
@@ -63,7 +64,7 @@ export function PinEntries({ pin, site, canPin, onGone }: { pin: PinView; site: 
       </ul>
       {adding ? (
         <div className="border-t border-slate-200 pt-3">
-          <EntryForm site={site} busy={action.isPending} problem={problem} onCancel={() => setAdding(false)} onSave={(input) => run(() => drawingRepo.addToPin(site.projectId, pin.id, input), () => setAdding(false))} />
+          <EntryForm site={site} snag={!!pin.snagId} busy={action.isPending} problem={problem} onCancel={() => setAdding(false)} onSave={(input) => run(() => drawingRepo.addToPin(site.projectId, pin.id, input), () => setAdding(false))} />
         </div>
       ) : (
         <>

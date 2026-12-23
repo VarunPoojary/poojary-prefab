@@ -1,5 +1,6 @@
 import type { TaskStatus } from "@/lib/projects/rules";
 import type { StatusReason, StageKey } from "@/lib/projects/types";
+import type { QualitySummary } from "@/lib/quality/types";
 
 /* ---------- shared ---------- */
 
@@ -187,6 +188,8 @@ export interface SiteProjectRow {
   days: DailyCheckDay[];
   /** Document types the project has a current document of (for the required-documents warning). */
   docSlots: string[];
+  /** Snags, and what the quality gate still holds against the handover. */
+  quality: QualitySummary;
 }
 
 export interface SiteBoard {

@@ -1,5 +1,6 @@
 import { DEFAULT_LISTS, DEFAULT_TEMPLATES, type ListKey } from "@/lib/projects/config";
 import type { ListItem } from "@/lib/projects/types";
+import { DEFAULT_CHECKLISTS } from "@/lib/quality/templates";
 import { appStorage, type KeyValueStorage } from "@/lib/storage";
 import { DEFAULT_REMINDER_TIME } from "@/lib/attendance/config";
 import { normaliseRoles } from "@/lib/auth/roles";
@@ -10,6 +11,7 @@ export const SETTINGS_KEY = "pppl.settings.v1";
 export const defaultSettings = (): AppSettings => ({
   templates: JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)),
   lists: JSON.parse(JSON.stringify(DEFAULT_LISTS)),
+  checklists: JSON.parse(JSON.stringify(DEFAULT_CHECKLISTS)),
   // Demo supervisors (Rahul at the factory, Vaishali at the office); admins change them in Settings.
   attendance: { reminderTime: DEFAULT_REMINDER_TIME, supervisors: { factory: ["u_rahul"], office: ["u_staff"] } },
   payroll: { startMonth: "" },
@@ -37,6 +39,7 @@ export class SettingsStore {
       return {
         templates: { ...d.templates, ...s.templates },
         lists: { ...lists, documentTypes: withDrawingTicks(lists.documentTypes) },
+        checklists: s.checklists ?? d.checklists,
         attendance: { ...d.attendance, ...s.attendance, supervisors: { ...d.attendance.supervisors, ...s.attendance?.supervisors } },
         payroll: { ...d.payroll, ...s.payroll },
         targets: { ...d.targets, ...s.targets },

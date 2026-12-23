@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ListKey } from "@/lib/projects/config";
 import type { ListItem, StageKey, TemplateTask } from "@/lib/projects/types";
 import { roleDefs, type RoleDef } from "@/lib/auth/roles";
+import type { ChecklistTemplate } from "@/lib/quality/types";
 import { settingsRepo } from "./index";
 import type { AttendanceSettings, PayrollSettings, TargetSettings } from "./types";
 
@@ -26,6 +27,18 @@ export function useSaveTemplates() {
   return useMutation({
     mutationFn: ({ stage, tasks }: { stage: StageKey; tasks: TemplateTask[] }) => settingsRepo.saveTemplates(stage, tasks),
     onSuccess: (s) => qc.setQueryData(settingsKey, s),
+  });
+}
+
+export function useSaveChecklists() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (templates: ChecklistTemplate[]) => settingsRepo.saveChecklists(templates),
+    onSuccess: (s) => {
+      qc.setQueryData(settingsKey, s);
+      // The Quality tab and the handover gate use them.
+      void qc.invalidateQueries({ queryKey: ["projects"] });
+    },
   });
 }
 

@@ -12,6 +12,7 @@ export type NotificationKind =
   | "payroll_due"
   | "document_uploaded"
   | "drawing_approved"
+  | "snag"
   | "low_stock"
   | "tool_overdue";
 

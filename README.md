@@ -313,10 +313,10 @@ admins and roles with the Payroll page (needs `20261128000000_custom_roles.sql`)
     the same. Another page size needs its scale set again.
   - Site engineers, the design team, the project manager and Admin set the scale. Everyone on the team can save measurements
     while the project is active or on hold; others' measurements are changed only by the project manager and Admin.
-  - **Pins** – *Add photo or note*, then tap the place: photos, a note, the stage, people to tell, and the grid point, frame or bay.
+  - **Pins** – *Add photo, note or snag*, then tap the place: photos, a note, the stage, people to tell, and the grid point, frame or bay.
     When the building grid is set, the app reads the grid bubbles of a PDF sheet and suggests the place. A pin's notes are
     ordinary timeline notes (F. Timeline, with *Show the place*), so mentions, editing and deleting work the same; a pin goes
-    when its last note is deleted. Pins are copied to a new revision like measurements. Everyone on the team adds pins while the
+    when its last note is deleted, unless it has a snag. A snag's pin shows its number and turns green when closed. Pins are copied to a new revision like measurements. Everyone on the team adds pins while the
     project is active or on hold; the author, site engineers, the design team, the project manager and Admin move them. The
     design team does not see pins on projects it is not on the team of.
   - Team members and Admin can open drawings, roles with the **Design** page those of active and on-hold projects. Site
@@ -328,6 +328,21 @@ admins and roles with the Payroll page (needs `20261128000000_custom_roles.sql`)
   **Building grid**: length and width (from the building size in B. Details) with bay and end wall column spacings, equal
   (`7.5`) or in order (`1@6, 6@7.5, 1@6`). Frames are numbered along the length and rows lettered across the width, without I and
   O. Set by the same people as the scale. Code: `components/site/`.
+- **Quality tab** – for the project's team and Admin; changes only while the project is active or on hold.
+  - **Snags** – what is wrong, photos, place, priority, a team member or external party to fix it, and a due date. Raise one
+    here, on a drawing, at an existing pin, or from a *Not OK* checklist answer. Status: open, in progress, closed. Anyone on
+    the team may change the status; opening a snag again needs a reason. The person who raised it, the project manager, site engineers and
+    Admin edit and delete. Photos added when closing are the *After* photos. Snags given to you are in *My tasks* and the bell.
+    External parties get no message from the app.
+  - **Checklists** – six to start with (anchor bolts, frame erection, bolt tightening, sheeting, gutters, safety), for the whole
+    building or one place. OK / Not OK / N/A and a remark; each answer is saved at once as its own record, so two phones do not
+    overwrite each other's answers to different questions. Extra questions can be added on site. *Download PDF* puts it on the letterhead with room to sign. A
+    started checklist keeps its questions when Settings change.
+  - **Handover** – the quality gate, **off until an Admin switches it on for the project**. While a high-priority snag is open, or
+    a required checklist is not started, not finished or has a *Not OK*, nobody can add progress to Handover tasks or set the
+    project to Completed. If a required checklist was started several times, all of them must pass. An Admin can allow the
+    handover with a reason; this covers only what was open then, so a new problem blocks again.
+  - Code: `lib/quality/` (rules, storage, default checklists), `components/quality/`, `components/pdf/ChecklistDocument.tsx`.
 - **Progress tab** – 6 stage cards (weights 10 / 40 / 10 / 30 / 5 / 5, admin-editable, total 100; *Not applicable*
   rescales the others); planned stage dates (*Suggest dates*); tasks (Quantity with unit + total, or Percent); phone
   friendly **+ Update** (backdating allowed, no future dates, never above the total, negative corrections admin-only
@@ -337,7 +352,7 @@ admins and roles with the Payroll page (needs `20261128000000_custom_roles.sql`)
 - **Inventory tab** – company tools at this site (count, due-back date, overdue / project-closed warnings), material
   for this project (received, returned, used) and this project's inventory timeline. The team can read it; roles with
   the Inventory page also get *Send tools*, *Return to factory* and *Issue material*. See [Inventory](#12-inventory).
-- **My tasks** (`/my-tasks`): your open tasks, behind-schedule first, with *+ Update*.
+- **My tasks** (`/my-tasks`): your open snags, and your open tasks, behind-schedule first, with *+ Update*.
 
 #### Factory dashboard (`/factory`) and Site dashboard (`/sites`)
 
@@ -379,7 +394,7 @@ update factory tasks. Calculations live in `lib/dashboards/` (pure functions, un
   attendance* / *Post progress* links. **Site cards**, most behind first: overall % vs planned % today, each stage's
   % vs plan, planned vs expected finish, % per day achieved (7 days) vs needed, people on site today vs 7-day average
   (flagged when a behind site has fewer people than usual), progress per man-day, late or blocked tasks, open delay
-  reasons. Side panels: crew today, site tasks due in 14 days, site delay reasons (90 days), stages late without a
+  reasons, open snags and a handover blocked by the quality gate. Side panels: crew today, site tasks due in 14 days, site delay reasons (90 days), stages late without a
   delay reason. *My sites only* is on by default for people on a site's team (off for Admin).
 
 #### Design (`/design`)
@@ -530,6 +545,7 @@ Admin only (the Accountant sees just the Payroll tab).
 Admin only (`/settings`). Changes apply to new data; list entries are archived rather than deleted.
 
 - **Project task templates** – the default tasks of each stage.
+- **Checklists** (`/settings?tab=checklists`) – the site checklists and their questions. Checklists already started do not change.
 - **Lists** – project document types (order = order of groups; tick *Required*; *Quotation* and *Client documents*
   are built in and can be renamed, not archived), delay reasons, project roles, external party types, note tags,
   units, trades (casual workers).
@@ -558,6 +574,9 @@ related page.
 | 💰 | Last month's salaries not fully paid (from the 3rd) | Admins, Accountant |
 | 📤 | Documents uploaded to a project (one per batch: type, revision, number of files, who) | Project manager and site engineers on the team, except the uploader |
 | 📐 | Drawing approved, or its approval withdrawn | Project manager, site engineers on the team and the uploader, except who did it |
+| ⚠️ | Snag given to you | The team member it is given to |
+| ⚠️ | Snag closed or opened again | Who raised it and the team member it is given to, except who did it |
+| ⚠️ | Snag overdue (once per due date) | The team member it is given to; for an external party or nobody, who raised it and the project manager |
 | 📦 | Low stock: an entry took a material below its minimum (once per drop) | Admins and roles with Inventory |
 | 🔧 | Tools past their return date, or still at a completed / cancelled project's site | Admins, roles with Inventory, and the project manager |
 | – | Enquiry needs follow-up (separate *Enquiry follow-ups* list in the bell) | Assignee (or creator) |
@@ -656,7 +675,7 @@ block links into the module where you act. Calculations are pure and unit-tested
   overdue (amount, worst project and days), last month's salaries not fully paid (from the 3rd), expense approvals
   waiting (amount, oldest), projects behind (worst one, days past finish or forecast slip), blocked tasks, late stages
   without a delay reason, sites not updated today, enquiry follow-ups due, material below minimum, tools overdue at
-  sites, projects missing required documents. "All clear" when nothing.
+  sites, projects missing required documents, high-priority snags, handovers blocked by the quality gate. "All clear" when nothing.
 - **Headline numbers** – *Orders booked* (basic value of projects whose PO date falls in the period; target bar),
   *Collected* (client payments dated in the period), *Owed to us* (outstanding on all projects, overdue part in red),
   *Order book* (work still to do: revised basic × (100 − % complete)), *Spent on projects* (accepted + paid expenses),
@@ -836,6 +855,17 @@ in as, the steps and the expected result (✅). To switch user: avatar → **Log
 | E7 | Admin | Set a task's planned end in the past and post an update | Delay reason required |
 | E8 | Admin | Planned stage dates → **Suggest dates** | Dates spread over the project schedule |
 | E9 | Admin | Talegaon (Handover not done) vs a project at 100 % | *Mark completed* banner only when Handover is 100 % |
+
+#### Quality
+
+| # | As | Steps | ✅ Expected |
+|---|---|---|---|
+| EQ1 | Priya | Nagpur → Quality → **Raise snag**: High, Rahul, due yesterday, a photo | Listed as overdue; Rahul's 🔔 and My tasks show it |
+| EQ2 | Priya | Drawings → open a PDF → *Add photo, note or snag* → *Snag* → tap the sheet → save | The pin carries the snag number and opens the snag |
+| EQ3 | Staff (`rahul@`) | Open the snag → *Close snag* with a photo | Before and After photos side by side; Priya gets 🔔; *Open again* asks for a reason |
+| EQ4 | Staff (`rahul@`) | Checklists → start *Gutters and downpipes*, answer one *Not OK* → *Raise a snag*; *Download PDF* | Answers stay after a reload; the snag is filled in from the question; PDF on the letterhead |
+| EQ5 | Admin | Raise a High snag → Quality → Handover → switch the gate on | Progress tab shows *Blocked by the quality gate*; an update on a Handover task is refused; Overview and Site dashboard show it |
+| EQ6 | Admin | *Allow handover anyway* with a reason, then raise another High snag | Allowed at first; blocked again by the new snag only |
 
 ### F. Attendance
 
@@ -1054,6 +1084,7 @@ implementation kept for reference.
 | Attendance | `lib/attendance/index.ts` | `local-repo.ts`, `seed.ts` | `api-repo.ts` | `lib/attendance/rules.ts` |
 | Expenses | `lib/expenses/index.ts` | `local-repo.ts`, `seed.ts` | `api-repo.ts` | `lib/expenses/rules.ts` |
 | Payroll | `lib/payroll/index.ts` | `local-repo.ts` | `api-repo.ts` | `lib/payroll/calc.ts`, `lib/paise.ts` |
+| Quality | `lib/quality/index.ts` | `local-repo.ts` | – | `lib/quality/rules.ts` |
 | Settings | `lib/settings/index.ts` | `local-repo.ts`, `store.ts` | – | – |
 | Notifications | `lib/notifications/index.ts` | `store.ts` | (server creates them) | – |
 | Files | `lib/files/index.ts` | `indexeddb-store.ts` | `api-store.ts` | `image.ts`, `exif.ts` |
@@ -1128,6 +1159,7 @@ Suggested tables: `quotations`, `clients`, `client_contacts`, `enquiries`, `enqu
 | Factory dashboard task list (order, flags, due-soon days) and its screen | `buildFactoryTaskList` in `lib/dashboards/factory.ts`, `components/dashboards/FactoryTasks.tsx` |
 | What the Factory dashboard role may change on a project | `factoryOnly`, `setFactoryTask` in `lib/projects/local-repo.ts` |
 | Inventory categories, units and reasons (defaults) | `DEFAULT_LISTS` in `lib/projects/config.ts` (edit in Settings → Lists) |
+| Snag, checklist and quality gate rules; default checklists | `lib/quality/rules.ts`, `lib/quality/local-repo.ts`, `lib/quality/templates.ts` (edit in Settings → Checklists) |
 | Project / employee tabs | `lib/projects/tabs.ts`, `lib/employees/tabs.ts` |
 | Attendance statuses, edit window (7 days), reminder times, photo distance | `lib/attendance/config.ts` |
 | Attendance photo date check (rule and labels) | `photoDateCheck`, `photoCheckLabel` in `lib/attendance/rules.ts` |

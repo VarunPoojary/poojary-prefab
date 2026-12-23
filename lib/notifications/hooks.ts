@@ -5,6 +5,7 @@ import { attendanceRepo } from "@/lib/attendance";
 import { inventoryRepo } from "@/lib/inventory";
 import { payrollRepo } from "@/lib/payroll";
 import { projectRepo } from "@/lib/projects";
+import { qualityRepo } from "@/lib/quality";
 import { notificationRepo } from "./index";
 
 export const notificationKeys = { list: (userId: string) => ["notifications", userId] as const };
@@ -21,6 +22,8 @@ export function useAppNotifications(userId: string | null | undefined) {
       await payrollRepo.reconcileReminders().catch(() => undefined);
       // Tools past their return date, or still at a completed / cancelled site.
       await inventoryRepo.reconcileReminders().catch(() => undefined);
+      // Overdue snags.
+      await qualityRepo.reconcileReminders().catch(() => undefined);
       return notificationRepo.list(userId!);
     },
     enabled: !!userId,

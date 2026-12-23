@@ -93,6 +93,8 @@ export interface SitePin {
   place: Place | null;
   createdBy: string;
   createdAt: string;
+  /** The snag raised here (lib/quality). Such a pin stays when its notes are deleted. */
+  snagId?: string;
 }
 
 /** Where a pin sits on one revision of a drawing. id = `<document id>:<pin id>`, so copying twice makes no duplicates. */
@@ -110,7 +112,7 @@ export interface PinPlacement {
 }
 
 export interface PinView extends SitePin {
-  /** Oldest first, never empty: a pin whose notes are all deleted is not shown. */
+  /** Oldest first. Empty only at a snag: any other pin whose notes are all deleted is not shown. */
   entries: ProjectEvent[];
 }
 export type SheetPin = PinView & Pick<PinPlacement, "sheetId" | "x" | "y" | "needsReview">;
@@ -155,6 +157,8 @@ export interface EntryInput {
   photos: PhotoRef[];
   mentions: string[];
   stageKey: StageKey | null;
+  /** At a snag: the photos show the finished repair. */
+  repair?: boolean;
 }
 export interface SheetPoint {
   sheetId: string;

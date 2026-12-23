@@ -2,6 +2,7 @@ import { ValidationError } from "@/lib/crm/types";
 import { ADMIN_ROLE, normaliseRoles, PAGE_KEYS, roleIdFor, type RoleDef } from "@/lib/auth/roles";
 import type { Role } from "@/lib/auth/types";
 import { ProjectForbiddenError, type ListItem, type StageKey, type TemplateTask } from "@/lib/projects/types";
+import type { ChecklistTemplate } from "@/lib/quality/types";
 import { SettingsStore } from "./store";
 import { CLIENT_DOC_TYPE, DEFAULT_LISTS, QUOTATION_DOC_TYPE, type ListKey } from "@/lib/projects/config";
 import type { AppSettings, AttendanceSettings, PayrollSettings, TargetSettings, SettingsRepository } from "./types";
@@ -81,6 +82,27 @@ export class LocalSettingsRepository implements SettingsRepository {
     if (!clean.some((i) => !i.archived)) throw new ValidationError(["Keep at least one active entry."]);
     const s = this.store.read();
     const next = { ...s, lists: { ...s.lists, [key]: clean }, updatedAt: new Date().toISOString() };
+    this.store.write(next);
+    return next;
+  }
+
+  async saveChecklists(templates: ChecklistTemplate[]): Promise<AppSettings> {
+    await this.admin();
+    const keys = new Set<string>();
+    const names = new Set<string>();
+    const clean = templates.map((t) => {
+      const name = t.name.trim().replace(/\s+/g, " ");
+      if (!name) throw new ValidationError(["Every checklist needs a name."]);
+      if (names.has(name.toLowerCase())) throw new ValidationError([`There are two checklists called “${name}”.`]);
+      names.add(name.toLowerCase());
+      const questions = t.questions.map((q) => q.trim().replace(/\s+/g, " ")).filter(Boolean);
+      if (!questions.length) throw new ValidationError([`“${name}” has no questions.`]);
+      let key = t.key || slug(name);
+      while (keys.has(key)) key = `${key}_2`;
+      keys.add(key);
+      return { key, name, questions };
+    });
+    const next = { ...this.store.read(), checklists: clean, updatedAt: new Date().toISOString() };
     this.store.write(next);
     return next;
   }

@@ -22,7 +22,7 @@ export interface DrawingRepository {
   /** Every site photo of a project and its pins. Team members and Admin. */
   photos(projectId: string): Promise<ProjectPhotos>;
   /** A photo or note at a place on a sheet (at) and/or in the building (place). It is also a timeline note. Returns the pin's id. */
-  addPin(projectId: string, input: EntryInput & { place: Place | null; at: SheetPoint | null }): Promise<string>;
+  addPin(projectId: string, input: EntryInput & { place: Place | null; at: SheetPoint | null; snagId?: string }): Promise<string>;
   /** Another photo or note at the same place. */
   addToPin(projectId: string, pinId: string, input: EntryInput): Promise<void>;
   /** Moves it on a sheet and/or in the building: whoever placed it, and everyone who can edit sheets. */

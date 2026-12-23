@@ -74,8 +74,8 @@ export class LocalDrawingRepository implements DrawingRepository {
     this.storage().setItem(key, JSON.stringify(list));
   }
 
-  /** The project, if the user may see its drawings, and what they may do there. */
-  private async enter(projectId: string): Promise<{ a: Actor; p: Project; access: DrawingAccess }> {
+  /** The project, if the user may see its drawings, and what they may do there. Also used by the browser quality store. */
+  async enter(projectId: string): Promise<{ a: Actor; p: Project; access: DrawingAccess }> {
     if (this.latencyMs > 0) await new Promise((r) => setTimeout(r, this.latencyMs));
     const a = await this.o.getActor();
     if (!a) throw new ProjectForbiddenError("Please sign in again.");
@@ -148,8 +148,8 @@ export class LocalDrawingRepository implements DrawingRepository {
     const notes = new Map<string, ProjectEvent[]>();
     for (const e of this.o.projects.readNotes(p.id)) if (e.pinId) notes.set(e.pinId, [...(notes.get(e.pinId) ?? []), e]);
     return this.read<SitePin>(SITE_PINS_KEY)
-      .filter((x) => x.projectId === p.id && notes.has(x.id))
-      .map((x) => ({ ...x, entries: notes.get(x.id)! }))
+      .filter((x) => x.projectId === p.id && (notes.has(x.id) || x.snagId))
+      .map((x) => ({ ...x, entries: notes.get(x.id) ?? [] }))
       .sort((x, y) => x.createdAt.localeCompare(y.createdAt));
   }
 
@@ -210,7 +210,8 @@ export class LocalDrawingRepository implements DrawingRepository {
     return entered;
   }
 
-  private checkPlace(p: Project, place: Place | null) {
+  /** Also used by the browser quality store. */
+  checkPlace(p: Project, place: Place | null) {
     if (!place) return;
     const { grid } = this.site(p);
     if (!grid) throw new ValidationError(["Set the building grid first."]);
@@ -237,19 +238,19 @@ export class LocalDrawingRepository implements DrawingRepository {
     this.write(PIN_PLACEMENTS_KEY, [...this.read<PinPlacement>(PIN_PLACEMENTS_KEY).filter((x) => x.id !== next.id), next]);
   }
 
-  private async note(p: Project, pinId: string, { text, photos, mentions, stageKey }: EntryInput) {
+  private async note(p: Project, pinId: string, { text, photos, mentions, stageKey, repair }: EntryInput) {
     if (stageKey && !p.stages.some((s) => s.key === stageKey)) throw new ValidationError(["Choose a stage of this project."]);
-    await this.o.projects.addNote(p.id, { text, tag: "", mentions, files: photos, pinId, ...(stageKey ? { stageKey } : {}) });
+    await this.o.projects.addNote(p.id, { text, tag: "", mentions, files: photos, pinId, ...(stageKey ? { stageKey } : {}), ...(repair ? { repair } : {}) });
   }
 
-  async addPin(projectId: string, input: EntryInput & { place: Place | null; at: SheetPoint | null }): Promise<string> {
+  async addPin(projectId: string, input: EntryInput & { place: Place | null; at: SheetPoint | null; snagId?: string }): Promise<string> {
     const { a, p } = await this.enterToPin(projectId);
     this.checkPlace(p, input.place);
     const sheet = this.checkPoint(p, input.at);
     const id = `pin_${crypto.randomUUID()}`;
     // The note first: it refuses an empty one and mentions of people off the team, and then nothing else is saved.
     await this.note(p, id, input);
-    const pin: SitePin = { id, projectId, place: input.place, createdBy: a.id, createdAt: new Date(this.now()).toISOString() };
+    const pin: SitePin = { id, projectId, place: input.place, createdBy: a.id, createdAt: new Date(this.now()).toISOString(), ...(input.snagId ? { snagId: input.snagId } : {}) };
     this.write(SITE_PINS_KEY, [...this.read<SitePin>(SITE_PINS_KEY), pin]);
     if (sheet) this.place(p, id, input.at!, sheet.docId);
     return id;
@@ -259,6 +260,15 @@ export class LocalDrawingRepository implements DrawingRepository {
     const { p } = await this.enterToPin(projectId);
     this.pin(p, pinId);
     await this.note(p, pinId, input);
+  }
+
+  /** Called by the browser quality store when a snag is raised at an existing pin, or deleted (null). A pin has one snag. */
+  async setPinSnag(projectId: string, pinId: string, snagId: string | null): Promise<void> {
+    const { p } = await this.enterToPin(projectId);
+    const { snagId: old, ...pin } = this.pin(p, pinId);
+    if (old && snagId) throw new ValidationError(["There is already a snag at this pin."]);
+    const next: SitePin = snagId ? { ...pin, snagId } : pin;
+    this.write(SITE_PINS_KEY, this.read<SitePin>(SITE_PINS_KEY).map((x) => (x.id === pinId ? next : x)));
   }
 
   async movePin(projectId: string, pinId: string, { place, at }: { place: Place | null; at: SheetPoint | null }): Promise<void> {

@@ -177,6 +177,8 @@ function Entry({ e, project }: { e: ProjectEvent; project: Project }) {
       ? `/projects/${project.id}/progress?stage=${s.stageKey ?? ""}${s.kind === "task" ? `&task=${s.id}` : ""}`
       : s?.kind === "expense"
         ? `/projects/${project.id}/expenses?open=${s.id}`
+        : s && (s.kind === "snag" || s.kind === "checklist" || s.kind === "quality")
+        ? `/projects/${project.id}/quality?${s.kind === "snag" ? "snag" : s.kind === "checklist" ? "list" : "view"}=${s.id}`
         : s && (s.kind === "payment" || s.kind === "variation" || (s.kind === "section" && s.id === "money"))
         ? "#money"
         : s?.kind === "section" && s.id === "inventory"

@@ -34,6 +34,7 @@ const SCREENS = {
   projectProgress: dynamic(() => import("./projects/ProjectScreens").then((m) => m.ProjectProgressTab), { ssr: false, loading }),
   projectDrawings: dynamic(() => import("./projects/ProjectScreens").then((m) => m.ProjectDrawingsTab), { ssr: false, loading }),
   projectPhotos: dynamic(() => import("./projects/ProjectScreens").then((m) => m.ProjectPhotosTab), { ssr: false, loading }),
+  projectQuality: dynamic(() => import("./projects/ProjectScreens").then((m) => m.ProjectQualityTab), { ssr: false, loading }),
   drawingViewer: dynamic(() => import("./drawings/DrawingScreen").then((m) => m.DrawingScreen), { ssr: false, loading }),
   projectLocked: dynamic(() => import("./projects/ProjectScreens").then((m) => m.ProjectLockedTab), { ssr: false, loading }),
   myTasks: dynamic(() => import("./projects/MyTasks").then((m) => m.MyTasks), { ssr: false, loading }),

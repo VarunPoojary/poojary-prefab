@@ -150,6 +150,7 @@ describe("site board", () => {
     updates: [],
     delays: [],
     clientNames: {},
+    quality: {},
     attendance: att(),
     today: TODAY,
     clock: "19:00",

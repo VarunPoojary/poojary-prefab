@@ -101,6 +101,7 @@ function input(o: Partial<OverviewInput> = {}): OverviewInput {
     ],
     delays: [],
     clientNames: { c1: "Client One" },
+    quality: {},
     expenses: [expense({ amountPaise: 50_000_00 }), expense({ amountPaise: 10_000_00, status: "requested", date: "2026-11-20" }), expense({ amountPaise: 7_000_00, date: "2026-10-15" })],
     payrollPaid: [{ date: "2026-11-05", amountPaise: 300_000_00, type: "salary" }],
     payroll: { thisMonth: summary(400_000_00, 0), lastMonth: summary(390_000_00, 300_000_00), advancesOutstandingPaise: 25_000_00 },

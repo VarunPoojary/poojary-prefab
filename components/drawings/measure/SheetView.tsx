@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/fields";
 import { Icon } from "@/components/ui/icons";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import type { DrawingSheet, OpenDrawing } from "@/lib/drawings";
+import { useQuality } from "@/lib/quality/hooks";
 import type { PDFPageProxy } from "../pdf";
 import { PinLayer } from "../pins/PinLayer";
 import { PinPanel } from "../pins/PinPanel";
@@ -35,6 +36,7 @@ export function SheetView({ data, sheet, page, source, pin, covered, children }:
   const measurements = useMemo(() => data.measurements.filter((x) => x.sheetId === sheet.id), [data.measurements, sheet.id]);
   const m = useMeasure({ projectId: data.project.id, sheet, calibration: scale?.calibration ?? null, measurements, page });
   const pins = usePins({ data, sheet, page, initial: pin });
+  const { data: quality } = useQuality(data.project.id, access.onTeam);
   const pickPin = (id: string) => {
     m.close();
     pins.pick(id);
@@ -56,7 +58,7 @@ export function SheetView({ data, sheet, page, source, pin, covered, children }:
       overlay={(o) => (
         <>
           <MeasureLayer m={m} overlay={o} />
-          {!m.open && (pins.shown || pins.open) ? <PinLayer pins={pins} overlay={o} onPick={pickPin} /> : null}
+          {!m.open && (pins.shown || pins.open) ? <PinLayer pins={pins} snags={quality?.snags ?? []} overlay={o} onPick={pickPin} /> : null}
           {aimedAt && source ? <Loupe source={source} sheet={size} point={aimedAt} scale={o.view.scale} at={o.place(aimedAt)} screen={o.screen} /> : null}
         </>
       )}
@@ -72,7 +74,7 @@ export function SheetView({ data, sheet, page, source, pin, covered, children }:
             mayChange={(x) => access.canApprove || x.createdBy === user?.id}
           />
         ) : pins.open && !covered ? (
-          <PinPanel pins={pins} data={data} />
+          <PinPanel key={pins.selected?.id ?? "new"} pins={pins} data={data} quality={quality} />
         ) : null
       }
     >
@@ -85,7 +87,7 @@ export function SheetView({ data, sheet, page, source, pin, covered, children }:
           {access.canPin ? (
             <Button onClick={pins.begin}>
               <Icon icon={MapPin} />
-              Add photo or note
+              Add photo, note or snag
             </Button>
           ) : null}
           {pins.pins.length ? (

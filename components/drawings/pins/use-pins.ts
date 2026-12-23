@@ -42,6 +42,8 @@ export function usePins({ data, sheet, page, initial }: { data: OpenDrawing; she
     pins, mode, shown, selected, point, place, grid, problem, open,
     suggested: chosen === undefined && !!suggestion,
     busy: action.isPending,
+    /** The place being set on the sheet. */
+    at: point && { sheetId: sheet.id, point },
     /** A tap sets the place. */
     placing: open && (mode.kind === "add" || mode.kind === "move"),
     setShown,

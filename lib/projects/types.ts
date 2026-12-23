@@ -1,5 +1,6 @@
 import type { PhotoRef } from "@/lib/files/types";
 import type { BuildingType, Scope } from "@/lib/crm/types";
+import type { QualitySummary } from "@/lib/quality/types";
 import type { BudgetGroup } from "./config";
 
 export type StageKey = "design" | "factory" | "transport" | "erection" | "quality" | "handover";
@@ -244,7 +245,7 @@ export interface ProjectEvent {
   type: EventType;
   tag: string;
   text: string;
-  source: { kind: "task" | "stage" | "payment" | "variation" | "section" | "update" | "note" | "expense"; id: string; stageKey?: StageKey } | null;
+  source: { kind: "task" | "stage" | "payment" | "variation" | "section" | "update" | "note" | "expense" | "snag" | "checklist" | "quality"; id: string; stageKey?: StageKey } | null;
   mentions: string[];
   files: PhotoRef[];
   automatic: boolean;
@@ -255,6 +256,8 @@ export interface ProjectEvent {
   editedAt?: string;
   /** Notes: the pin (place on a drawing or in the building) it was written at. */
   pinId?: string;
+  /** Notes at a snag: the photos show the finished repair. */
+  repair?: boolean;
 }
 
 /** Cross-project data for the Factory / Site dashboards. Money is always null. */
@@ -264,6 +267,8 @@ export interface DashboardData {
   delays: Delay[];
   /** Client id → company name. */
   clientNames: Record<string, string>;
+  /** Project id → snag counts and what stops its handover. */
+  quality: Record<string, QualitySummary>;
 }
 
 export type DashboardPage = "factory-dashboard" | "site-dashboard" | "design";
@@ -347,6 +352,7 @@ export interface NewNote {
   files: PhotoRef[];
   /** Set by the drawings module. */
   pinId?: string;
+  repair?: boolean;
   stageKey?: StageKey;
 }
 

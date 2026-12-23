@@ -6,6 +6,7 @@ import { ProjectFrame } from "./ProjectFrame";
 import { ProjectProgress } from "./Progress";
 import { ProjectDrawings } from "@/components/drawings/ProjectDrawings";
 import { ProjectPhotos } from "@/components/site/ProjectPhotos";
+import { ProjectQuality } from "@/components/quality/ProjectQuality";
 import { ProjectAttendance } from "@/components/attendance/ProjectAttendance";
 import { ProjectInventory } from "@/components/inventory/ProjectInventory";
 import { ProjectExpenses } from "@/components/expenses/ProjectExpenses";
@@ -43,6 +44,10 @@ export function ProjectDrawingsTab() {
 
 export function ProjectPhotosTab() {
   return <ProjectFrame active="photos">{(p) => <ProjectPhotos p={p} />}</ProjectFrame>;
+}
+
+export function ProjectQualityTab() {
+  return <ProjectFrame active="quality">{(p) => <ProjectQuality p={p} />}</ProjectFrame>;
 }
 
 export function ProjectAttendanceTab() {

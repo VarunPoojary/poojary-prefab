@@ -19,6 +19,7 @@ import type { CompanySummary, PayrollPayment } from "@/lib/payroll/types";
 import { STAGES } from "@/lib/projects/config";
 import { addDays, currentStage, daysBetween, daysLate, forecastCompletion, moneyTotals, normaliseBudget, projectBehind, projectPct, stagePct } from "@/lib/projects/rules";
 import type { Delay, ListItem, ProgressUpdate, Project, StageKey, Task } from "@/lib/projects/types";
+import type { QualitySummary } from "@/lib/quality/types";
 import type { TargetSettings } from "@/lib/settings/types";
 import { fyStart, inRange, lastTwelveMonths, monthOf, periodRange, type PeriodKind } from "./periods";
 import type { AgeingBucket, AttentionItem, Kpi, MoneySection, Overview, PeopleSection, ProfitRow, ProjectRow, ProjectsSection, SalesSection, StoresSection, UpcomingItem } from "./types";
@@ -34,6 +35,7 @@ export interface OverviewInput {
   updates: ProgressUpdate[];
   delays: Delay[];
   clientNames: Record<string, string>;
+  quality: Record<string, QualitySummary>;
   /** Admin only (null in the no-money view). */
   expenses: Expense[] | null;
   payrollPaid: Pick<PayrollPayment, "date" | "amountPaise" | "type">[] | null;
@@ -162,7 +164,7 @@ export function buildOverview(input: OverviewInput, kind: PeriodKind): Overview 
   /* ---------- boards reused from the dashboards ---------- */
   const factoryWorkers = working.filter((r) => r.location === "factory").length;
   const factoryBoard = buildFactoryBoard({ projects: live, updates: input.updates, delays: input.delays, clientNames: input.clientNames, factoryWorkersToday: factoryWorkers, today });
-  const siteBoard = buildSiteBoard({ projects: live, updates: input.updates, delays: input.delays, clientNames: input.clientNames, attendance: input.attendance, today, clock: input.clock, me: input.me });
+  const siteBoard = buildSiteBoard({ projects: live, updates: input.updates, delays: input.delays, clientNames: input.clientNames, quality: input.quality, attendance: input.attendance, today, clock: input.clock, me: input.me });
 
   /* ---------- projects ---------- */
   const latestDelay = (projectId: string) => input.delays.filter((d) => d.projectId === projectId).sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))[0]?.reason ?? "";
@@ -456,6 +458,15 @@ export function buildOverview(input: OverviewInput, kind: PeriodKind): Overview 
   const blocked = live.flatMap((p) => p.stages.flatMap((s) => s.tasks.filter((tk) => tk.blocked && (tk.measure === "percent" ? tk.completed < 100 : tk.total === null || tk.completed < tk.total)).map((tk) => ({ p, s, tk }))));
   add({ key: "blocked", tone: "bad", count: blocked.length, title: `Blocked task${blocked.length === 1 ? "" : "s"}`, detail: blocked[0] ? `${blocked[0].p.code}: ${blocked[0].tk.name} – ${blocked[0].tk.blocked!.reason}` : "", href: blocked.every((b) => b.s.key === "factory") ? "/factory?tab=tasks" : "/sites" });
   add({ key: "unexplained", tone: "warn", count: siteBoard.unexplained.length, title: "Late stages without a delay reason", detail: siteBoard.unexplained.slice(0, 2).map((u) => `${u.code} ${u.stageKey}`).join(", "), href: "/sites" });
+  // One project opens directly (Admin only: others may not be on its team), several open the Site dashboard.
+  const quality = live.map((p) => ({ p, q: input.quality[p.id] })).filter((x) => x.q);
+  const qualityHref = (list: { p: Project }[], view: string) => (money && list.length === 1 ? `/projects/${list[0].p.id}/quality${view}` : "/sites");
+  const codes = (list: { p: Project }[]) => list.slice(0, 3).map((x) => x.p.code).join(", ");
+  const urgent = quality.filter((x) => x.q.high);
+  const highSnags = urgent.reduce((n, x) => n + x.q.high, 0);
+  add({ key: "snags", tone: "bad", count: highSnags, title: `High-priority snag${highSnags === 1 ? "" : "s"} open`, detail: codes(urgent), href: qualityHref(urgent, "") });
+  const held = quality.filter((x) => x.q.blocking);
+  add({ key: "gate", tone: "warn", count: held.length, title: `Handover${held.length === 1 ? "" : "s"} blocked by the quality gate`, detail: codes(held), href: qualityHref(held, "?view=handover") });
   add({ key: "not_updated", tone: "warn", count: siteBoard.summary.notUpdatedToday, title: "Sites not updated today", detail: "attendance or progress missing", href: "/sites" });
   add({ key: "followups", tone: "warn", count: sales.followUpsDue, title: `Enquiry follow-up${sales.followUpsDue === 1 ? "" : "s"} due`, detail: sales.waitingForQuote ? `${sales.waitingForQuote} waiting over a week for a quotation` : "", href: "/enquiries?followUp=1" });
   if (stores) {

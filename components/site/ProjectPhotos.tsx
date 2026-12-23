@@ -1,6 +1,6 @@
 "use client";
 
-import { Grid3x3, Image as ImageIcon, MapPin, Plus } from "lucide-react";
+import { Grid3x3, Image as ImageIcon, MapPin, Plus, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -17,6 +17,7 @@ import { useProjectPhotos, useSiteAction } from "@/lib/drawings/hooks";
 import { formatDate } from "@/lib/format";
 import { stageMeta } from "@/lib/projects/config";
 import type { Project } from "@/lib/projects/types";
+import { snagHref } from "@/components/quality/bits";
 import { EntryForm } from "./EntryForm";
 import { GridDialog } from "./GridDialog";
 import { PinEntries } from "./PinEntries";
@@ -149,14 +150,17 @@ function Loaded({ data, projectId }: { data: Data; projectId: string }) {
         </Card>
       ) : (
         <EmptyState title={filtered ? "No pins match these filters" : "No pins yet"}>
-          <p>Open a drawing and choose Add photo or note, or add one here for a bay or grid point.</p>
+          <p>Open a drawing and choose Add photo, note or snag, or add one here for a bay or grid point.</p>
         </EmptyState>
       )}
 
       {selected ? (
         <Modal open onClose={() => openPin(null)} title={selected.place ? placeLabel(selected.place) : "Photos and notes"}>
           <div className="space-y-4">
-            <SpotLink projectId={projectId} pin={selected} />
+            <p className="flex flex-wrap gap-x-5 gap-y-2">
+              <SpotLink projectId={projectId} pin={selected} />
+              {selected.snagId ? <SnagLink projectId={projectId} snagId={selected.snagId} /> : null}
+            </p>
             <PinEntries key={selected.id} pin={selected} site={site} canPin={access.canPin} onGone={() => openPin(null)} />
           </div>
         </Modal>
@@ -182,9 +186,16 @@ function SpotLink({ projectId, pin, className = "text-red-700" }: { projectId: s
   );
 }
 
+const SnagLink = ({ projectId, snagId }: { projectId: string; snagId: string }) => (
+  <Link href={snagHref(projectId, snagId)} className="inline-flex items-center gap-1.5 text-sm font-medium text-red-700 hover:underline">
+    <Icon icon={TriangleAlert} size={14} />
+    Open the snag
+  </Link>
+);
+
 function PinRow({ pin, onOpen }: { pin: ListedPin; onOpen: () => void }) {
   const userName = useUserName();
-  const last = pin.entries[pin.entries.length - 1];
+  const last = pin.entries.at(-1);
   const photos = pin.entries.reduce((n, e) => n + e.files.length, 0);
   return (
     <li>
@@ -192,11 +203,11 @@ function PinRow({ pin, onOpen }: { pin: ListedPin; onOpen: () => void }) {
         <Icon icon={MapPin} className="mt-0.5 text-red-700" />
         <span className="min-w-0 flex-1 text-sm">
           <span className="block font-medium text-slate-900">{whereOf(pin) || "No place given"}</span>
-          <span className="line-clamp-2 break-words text-slate-600">{pin.entries.find((e) => e.text)?.text || "Photos only"}</span>
+          <span className="line-clamp-2 break-words text-slate-600">{pin.entries.find((e) => e.text)?.text || (pin.entries.length ? "Photos only" : "Snag")}</span>
           <span className="block text-xs text-slate-500">
             {photos ? `${photos} ${photos === 1 ? "photo" : "photos"} · ` : ""}
             {pin.entries.length > 1 ? `${pin.entries.length} notes, last by ` : ""}
-            {userName(last.by)}, {formatDate(last.at)}
+            {userName(last?.by ?? pin.createdBy)}, {formatDate(last?.at ?? pin.createdAt)}
           </span>
         </span>
       </button>

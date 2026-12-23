@@ -10,15 +10,44 @@ import { Button } from "@/components/ui/fields";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { placeLabel } from "@/lib/building/place";
 import type { OpenDrawing } from "@/lib/drawings";
+import { issuesOf } from "@/components/quality/bits";
+import { SnagForm } from "@/components/quality/SnagForm";
+import { SnagPanel } from "@/components/quality/SnagPanel";
+import { qualityRepo, type NewSnag, type ProjectQuality } from "@/lib/quality";
+import { useQualityAction } from "@/lib/quality/hooks";
 import { Head, panelClass, warningClass } from "../measure/MeasurePanel";
 import type { Pins } from "./use-pins";
 
 /** Docked beside the sheet, so the place stays in view while the form is filled in. */
-export function PinPanel({ pins, data }: { pins: Pins; data: OpenDrawing }) {
+export function PinPanel({ pins, data, quality }: { pins: Pins; data: OpenDrawing; /** undefined until loaded. */ quality: ProjectQuality | undefined }) {
   const { user } = useAuth();
   const { access, site } = data;
   const { mode, selected, point } = pins;
   const [gridOpen, setGridOpen] = useState(false);
+  const [asSnag, setAsSnag] = useState(false);
+  const [issues, setIssues] = useState<string[]>([]);
+  const snagAction = useQualityAction(site.projectId);
+  const snag = selected?.snagId ? quality?.snags.find((s) => s.id === selected.snagId) : undefined;
+  const raise = (where: Pick<NewSnag, "pinId" | "place" | "at">, children?: React.ReactNode, onCancel?: () => void) => (
+    <SnagForm
+      people={{ team: site.team, parties: quality?.parties ?? [] }}
+      busy={snagAction.isPending}
+      issues={issues}
+      onCancel={onCancel}
+      onSave={(fields, photos) => {
+        setIssues([]);
+        snagAction.mutate(() => qualityRepo.raiseSnag(site.projectId, { ...fields, photos, ...where }), {
+          onSuccess: () => {
+            setAsSnag(false);
+            pins.close();
+          },
+          onError: (e) => setIssues(issuesOf(e)),
+        });
+      }}
+    >
+      {children}
+    </SnagForm>
+  );
   const place = pins.grid ? (
     <PlaceField grid={pins.grid} value={pins.place} onChange={pins.setPlace} suggested={pins.suggested} />
   ) : access.canEdit ? (
@@ -34,9 +63,18 @@ export function PinPanel({ pins, data }: { pins: Pins; data: OpenDrawing }) {
     <section aria-label="Photos and notes" className={panelClass} data-testid="pin-panel">
       {mode.kind === "add" ? (
         <>
-          <Head title="Add photo or note" onClose={pins.close} />
+          <Head title={asSnag ? "Raise snag" : "Add photo or note"} onClose={pins.close} />
+          <div role="group" aria-label="What to add" className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
+            {["Photo or note", "Snag"].map((label, i) => (
+              <button key={label} type="button" aria-pressed={asSnag === !!i} onClick={() => setAsSnag(!!i)} className={`min-h-9 rounded-md px-2 font-medium ${asSnag === !!i ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>
+                {label}
+              </button>
+            ))}
+          </div>
           <p className={point ? "text-slate-500" : "font-medium text-slate-900"}>{point ? "Tap again to move the pin." : "Tap the place on the sheet."}</p>
-          {point ? (
+          {point && asSnag ? (
+            raise({ place: pins.place, at: pins.at }, place)
+          ) : point ? (
             <EntryForm site={site} busy={pins.busy} problem={pins.problem} onSave={pins.save}>
               {place}
             </EntryForm>
@@ -57,7 +95,7 @@ export function PinPanel({ pins, data }: { pins: Pins; data: OpenDrawing }) {
         </>
       ) : selected ? (
         <>
-          <Head title={selected.place ? placeLabel(selected.place) : "Photos and notes"} onClose={pins.close} />
+          <Head title={[snag && `Snag ${snag.number}`, selected.place && placeLabel(selected.place)].filter(Boolean).join(", ") || "Photos and notes"} onClose={pins.close} />
           {selected.needsReview ? (
             <div className={warningClass}>
               <p className="font-medium">Check this pin</p>
@@ -69,14 +107,25 @@ export function PinPanel({ pins, data }: { pins: Pins; data: OpenDrawing }) {
               ) : null}
             </div>
           ) : null}
-          <PinEntries key={selected.id} pin={selected} site={site} canPin={access.canPin} onGone={pins.close} />
-          {access.canPin && (access.canEdit || selected.createdBy === user?.id) ? (
-            <div>
+          {snag && quality ? (
+            <SnagPanel key={selected.id} snag={snag} data={quality} onGone={pins.close} onSheet />
+          ) : asSnag && !selected.snagId ? (
+            raise({ pinId: selected.id, place: null, at: null }, undefined, () => setAsSnag(false))
+          ) : (
+            <PinEntries key={selected.id} pin={selected} site={site} canPin={access.canPin} onGone={pins.close} />
+          )}
+          <div className="flex flex-wrap gap-1">
+            {access.canPin && !selected.snagId && !asSnag ? (
+              <Button variant="ghost" size="sm" onClick={() => setAsSnag(true)}>
+                Raise a snag here
+              </Button>
+            ) : null}
+            {access.canPin && (access.canEdit || selected.createdBy === user?.id) ? (
               <Button variant="ghost" size="sm" onClick={pins.move}>
                 Move pin
               </Button>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
           {pins.problem ? <ErrorList issues={[pins.problem]} /> : null}
         </>
       ) : null}

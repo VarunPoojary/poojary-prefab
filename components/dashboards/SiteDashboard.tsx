@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardCheck, ExternalLink, Users } from "lucide-react";
+import { CircleCheck, ClipboardCheck, ExternalLink, Users } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { EmptyState, LoadingRows, PageContainer, PageHeader, useUserName } from "@/components/crm/ui";
@@ -174,6 +174,17 @@ function SiteCard({ r, today }: { r: SiteProjectRow; today: string }) {
         </Fact>
       </div>
 
+      {r.quality.open || r.quality.blocking ? (
+        <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium" data-testid="site-quality">
+          {r.quality.open ? (
+            <span className={r.quality.high || r.quality.overdue ? "text-red-700" : "text-slate-700"}>
+              {[`${r.quality.open} open snag${r.quality.open === 1 ? "" : "s"}`, r.quality.high && `${r.quality.high} high priority`, r.quality.overdue && `${r.quality.overdue} overdue`].filter(Boolean).join(", ")}
+            </span>
+          ) : null}
+          {r.quality.blocking ? <span className="text-amber-800">Handover blocked by the quality gate</span> : null}
+        </p>
+      ) : null}
+
       <MissingDocs projectId={r.projectId} docSlots={r.docSlots} />
 
       {r.lowCrew ? (
@@ -225,6 +236,10 @@ function SiteCard({ r, today }: { r: SiteProjectRow; today: string }) {
         <Link href={`/projects/${r.projectId}/attendance`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50">
           <Icon icon={Users} size={14} />
           Attendance
+        </Link>
+        <Link href={`/projects/${r.projectId}/quality`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50">
+          <Icon icon={CircleCheck} size={14} />
+          Quality
         </Link>
       </div>
     </section>

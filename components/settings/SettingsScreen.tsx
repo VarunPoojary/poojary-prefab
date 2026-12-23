@@ -12,6 +12,7 @@ import type { ListItem, Measure, StageKey, TemplateTask } from "@/lib/projects/t
 import { useUsers } from "@/lib/crm/hooks";
 import { useSaveAttendanceSettings, useSaveList, useSavePayrollSettings, useSaveTargets, useSaveTemplates, useSettings } from "@/lib/settings/hooks";
 import type { AttendanceSettings, PayrollSettings, TargetSettings } from "@/lib/settings/types";
+import { ChecklistsEditor } from "./ChecklistsEditor";
 import { RolesEditor } from "./RolesEditor";
 
 const issuesOf = (e: unknown) => (e && typeof e === "object" && "issues" in e ? (e as { issues: string[] }).issues : [e instanceof Error ? e.message : String(e)]);
@@ -307,17 +308,18 @@ function TargetsEditor({ initial }: { initial: TargetSettings }) {
 /** Admin settings: project task templates and the dropdown lists used across projects. */
 export function SettingsScreen() {
   const { data, isPending } = useSettings();
-  type Tab = "roles" | "templates" | "lists" | "attendance" | "payroll" | "targets";
+  type Tab = "roles" | "templates" | "checklists" | "lists" | "attendance" | "payroll" | "targets";
   const params = useSearchParams();
-  const [tab, setTab] = useState<Tab>(() => (["templates", "lists", "attendance", "payroll", "targets"].includes(params.get("tab") ?? "") ? (params.get("tab") as Tab) : "roles"));
+  const [tab, setTab] = useState<Tab>(() => (["templates", "checklists", "lists", "attendance", "payroll", "targets"].includes(params.get("tab") ?? "") ? (params.get("tab") as Tab) : "roles"));
   return (
     <PageContainer wide>
-      <PageHeader title="Settings" subtitle="Roles, task templates, lists, attendance and payroll. Template and list changes apply to new data only." />
+      <PageHeader title="Settings" subtitle="Roles, task templates, checklists, lists, attendance and payroll. Template and list changes apply to new data only." />
       <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0" role="tablist">
         {(
           [
             ["roles", "Roles and access"],
             ["templates", "Project task templates"],
+            ["checklists", "Checklists"],
             ["lists", "Lists"],
             ["attendance", "Attendance"],
             ["payroll", "Payroll"],
@@ -346,6 +348,8 @@ export function SettingsScreen() {
         <PayrollSettingsEditor key={data.updatedAt} initial={data.payroll} />
       ) : tab === "attendance" ? (
         <AttendanceSettingsEditor key={data.updatedAt} initial={data.attendance} />
+      ) : tab === "checklists" ? (
+        <ChecklistsEditor key={data.updatedAt} initial={data.checklists} />
       ) : tab === "templates" ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {STAGES.map((s) => (

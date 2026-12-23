@@ -1,6 +1,7 @@
 import type { RoleDef } from "@/lib/auth/roles";
 import type { ListKey } from "@/lib/projects/config";
 import type { ListItem, StageKey, TemplateTask } from "@/lib/projects/types";
+import type { ChecklistTemplate } from "@/lib/quality/types";
 
 /** Admin-maintained lists and task templates. Changes apply to new data only. */
 export interface AttendanceSettings {
@@ -28,6 +29,8 @@ export interface TargetSettings {
 export interface AppSettings {
   templates: Record<StageKey, TemplateTask[]>;
   lists: Record<ListKey, ListItem[]>;
+  /** Site quality checklists. */
+  checklists: ChecklistTemplate[];
   attendance: AttendanceSettings;
   payroll: PayrollSettings;
   targets: TargetSettings;
@@ -43,6 +46,8 @@ export interface SettingsRepository {
   saveTemplates(stage: StageKey, tasks: TemplateTask[]): Promise<AppSettings>;
   /** Admin only. Items are archived rather than deleted so old records keep their values. */
   saveList(key: ListKey, items: ListItem[]): Promise<AppSettings>;
+  /** Admin only. Checklists already started keep their questions. */
+  saveChecklists(templates: ChecklistTemplate[]): Promise<AppSettings>;
   /** Admin only. */
   saveAttendance(s: AttendanceSettings): Promise<AppSettings>;
   /** Admin only. */

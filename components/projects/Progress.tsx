@@ -35,6 +35,7 @@ import {
 import type { NewTask, ProgressUpdate, Project, Stage, StageKey, Task } from "@/lib/projects/types";
 import { useList, useSettings } from "@/lib/settings/hooks";
 import { BehindFlag, ProgressBar, pctText } from "./bits";
+import { HandoverBlocked } from "@/components/quality/HandoverGate";
 import { GanttChart } from "./Gantt";
 import { useManDays } from "@/lib/attendance/hooks";
 import { addDays, dayLabel, productivity } from "@/lib/attendance/rules";
@@ -722,6 +723,7 @@ function StageCard({
           </Button>
         </div>
       ) : null}
+      {stage.key === "handover" && editable ? <HandoverBlocked projectId={project.id} /> : null}
       {open ? (
         <div className="border-t border-slate-100 px-4 pb-4">
           <div className="flex flex-wrap items-center justify-between gap-2 pt-3">

@@ -4,7 +4,7 @@ import { X } from "lucide-react";
 import { useState } from "react";
 import { ErrorList, useUserName } from "@/components/crm/ui";
 import { PhotoPicker } from "@/components/files/Files";
-import { Button, Select, TextArea } from "@/components/ui/fields";
+import { Button, Checkbox, Select, TextArea } from "@/components/ui/fields";
 import { Icon } from "@/components/ui/icons";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import type { EntryInput, SiteContext } from "@/lib/drawings";
@@ -13,8 +13,10 @@ import { STAGES } from "@/lib/projects/config";
 import type { StageKey } from "@/lib/projects/types";
 
 /** Photos, a note, people to tell and the stage. children = where it is. */
-export function EntryForm({ site, busy, problem, onSave, onCancel, children }: {
+export function EntryForm({ site, snag = false, busy, problem, onSave, onCancel, children }: {
   site: SiteContext;
+  /** At a snag: asks whether the photos show the repair. */
+  snag?: boolean;
   busy: boolean;
   problem: string | null;
   onSave: (input: EntryInput) => void;
@@ -27,16 +29,18 @@ export function EntryForm({ site, busy, problem, onSave, onCancel, children }: {
   const [text, setText] = useState("");
   const [mentions, setMentions] = useState<string[]>([]);
   const [stage, setStage] = useState<StageKey | "">(site.stage ?? "");
+  const [repair, setRepair] = useState(false);
   const others = site.team.filter((id) => id !== user?.id && !mentions.includes(id));
   return (
     <form
       className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
-        onSave({ text, photos, mentions, stageKey: stage || null });
+        onSave({ text, photos, mentions, stageKey: stage || null, repair: snag && repair && photos.length > 0 });
       }}
     >
       <PhotoPicker photos={photos} onChange={setPhotos} />
+      {snag && photos.length ? <Checkbox checked={repair} onChange={setRepair} label="These photos show the repair" /> : null}
       <TextArea label="Note" rows={2} value={text} onChange={setText} placeholder="What should the team know?" />
       {children}
       <Select

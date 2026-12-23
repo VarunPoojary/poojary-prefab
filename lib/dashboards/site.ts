@@ -19,6 +19,7 @@ import {
 } from "@/lib/projects/rules";
 import type { Delay, ProgressUpdate, Project, StageKey } from "@/lib/projects/types";
 import { currentDocSlots, delayBreakdown, lastWorkDate, lookahead, projectPctAt, projectPlannedPct, round1, stagePlannedPct } from "./common";
+import type { QualitySummary } from "@/lib/quality/types";
 import type { DailyCheckDay, DayState, ProblemTask, SiteBoard, SiteProjectRow } from "./types";
 
 /** Stages that happen at the site (the lookahead and delay breakdown use these). */
@@ -31,6 +32,7 @@ export interface SiteInput {
   updates: ProgressUpdate[];
   delays: Delay[];
   clientNames: Record<string, string>;
+  quality: Record<string, QualitySummary>;
   attendance: DashboardAttendance;
   today: string;
   /** "HH:MM" now, to know whether today's reminder time has passed. */
@@ -151,6 +153,7 @@ function row(p: Project, input: SiteInput): SiteProjectRow {
     attendanceOn: attendanceOf(p).enabled,
     days,
     docSlots: currentDocSlots(p),
+    quality: input.quality[p.id] ?? { open: 0, high: 0, overdue: 0, blocking: 0 },
   };
 }
 

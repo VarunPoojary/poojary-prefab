@@ -10,6 +10,9 @@ import { formatDate } from "@/lib/format";
 import { stageMeta } from "@/lib/projects/config";
 import { useMyTasks } from "@/lib/projects/hooks";
 import { taskPct, todayIso } from "@/lib/projects/rules";
+import { DueText, PriorityBadge, snagHref } from "@/components/quality/bits";
+import type { MySnag } from "@/lib/quality";
+import { useMySnags } from "@/lib/quality/hooks";
 import type { MyTask } from "@/lib/projects/types";
 import { BehindFlag, ProgressBar, pctText } from "./bits";
 import { UpdateDialog } from "./Progress";
@@ -17,29 +20,47 @@ import { UpdateDialog } from "./Progress";
 /** Open tasks assigned to me across my projects, with a quick update (for site engineers on phones). */
 export function MyTasks() {
   const { data, isPending } = useMyTasks();
+  const { data: snags = [], isPending: snagsPending } = useMySnags();
   const [updating, setUpdating] = useState<MyTask | null>(null);
   const [[today, soonLimit]] = useState(() => [todayIso(), todayIso(Date.now() + 3 * 86_400_000)]);
-  const groups = new Map<string, MyTask[]>();
-  for (const t of data ?? []) groups.set(t.projectId, [...(groups.get(t.projectId) ?? []), t]);
+  const groups = new Map<string, { code: string; name: string; tasks: MyTask[]; snags: MySnag[] }>();
+  const group = (id: string, code: string, name: string) => groups.get(id) ?? groups.set(id, { code, name, tasks: [], snags: [] }).get(id)!;
+  for (const t of data ?? []) group(t.projectId, t.projectCode, t.projectName).tasks.push(t);
+  for (const s of snags) group(s.snag.projectId, s.projectCode, s.projectName).snags.push(s);
 
   return (
     <PageContainer>
-      <PageHeader title="My tasks" subtitle="Open tasks assigned to you on active projects. Behind-schedule tasks come first." />
-      {isPending ? (
+      <PageHeader title="My tasks" subtitle="Open tasks and snags given to you. Behind-schedule tasks and overdue snags come first." />
+      {isPending || snagsPending ? (
         <LoadingRows />
-      ) : !data?.length ? (
+      ) : !groups.size ? (
         <div className="rounded-xl border border-slate-200 bg-white">
-          <EmptyState title="No open tasks assigned to you." />
+          <EmptyState title="No open tasks or snags given to you." />
         </div>
       ) : (
         <div className="space-y-4">
-          {[...groups.entries()].map(([projectId, tasks]) => (
+          {[...groups.entries()].map(([projectId, { code, name, tasks, snags }]) => (
             <section key={projectId} className="rounded-xl border border-slate-200 bg-white shadow-sm">
               <Link href={`/projects/${projectId}/progress`} className="block border-b border-slate-100 px-4 py-3 hover:bg-slate-50">
-                <span className="text-xs font-semibold text-slate-500">{tasks[0].projectCode}</span>
-                <span className="block font-semibold text-slate-900">{tasks[0].projectName}</span>
+                <span className="text-xs font-semibold text-slate-500">{code}</span>
+                <span className="block font-semibold text-slate-900">{name}</span>
               </Link>
               <ul className="divide-y divide-slate-100">
+                {snags.map(({ snag, overdue }) => (
+                  <li key={snag.id} data-testid="my-snag">
+                    <Link href={snagHref(projectId, snag.id)} className="flex items-start justify-between gap-3 px-4 py-3 hover:bg-slate-50">
+                      <span className="min-w-0">
+                        <span className="block break-words font-medium text-slate-900">{snag.title}</span>
+                        <span className="block text-xs text-slate-500">
+                          Snag {snag.number}
+                          {snag.dueDate ? " · " : ""}
+                          <DueText snag={snag} overdue={overdue} />
+                        </span>
+                      </span>
+                      <PriorityBadge priority={snag.priority} />
+                    </Link>
+                  </li>
+                ))}
                 {tasks.map((t) => {
                   const pct = taskPct(t.task);
                   const soon = !!t.task.plannedEnd && !t.behind && t.task.plannedEnd <= soonLimit;
