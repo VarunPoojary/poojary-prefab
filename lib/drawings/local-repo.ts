@@ -185,18 +185,18 @@ export class LocalDrawingRepository implements DrawingRepository {
     const isPhoto = (f: { type: string }) => f.type.startsWith("image/");
     const tasks = new Map(p.stages.flatMap((s) => s.tasks.map((t) => [t.id, t.name] as const)));
     const photos: SitePhoto[] = [
-      ...this.o.projects.readSiteWorkPhotos(projectId).flatMap((e) => e.files.filter(isPhoto).map((photo) => ({ photo, text: e.text, by: e.by, day: day(photo.takenAt, e.at), stageKey: e.source?.stageKey ?? null, pin: null }))),
-      ...this.o.projects.readNotes(projectId).flatMap((e) =>
-        e.files.filter(isPhoto).map((photo) => ({
-          photo, text: e.text, by: e.by, day: day(photo.takenAt, e.at), stageKey: e.source?.stageKey ?? null, pin: (e.pinId && byId.get(e.pinId)) || null,
-        })),
-      ),
+      ...this.o.projects.readSiteWorkPhotos(projectId).flatMap((e) => e.files.filter(isPhoto).map((photo) => ({ photo, source: e.source?.id === "erection" ? ("erection" as const) : ("receipt" as const), text: e.text, by: e.by, day: day(photo.takenAt, e.at), stageKey: e.source?.stageKey ?? null, pin: null }))),
+      ...this.o.projects.readNotes(projectId).flatMap((e) => {
+        const pin = (e.pinId && byId.get(e.pinId)) || null;
+        const source = pin?.snagId ? ("snag" as const) : pin ? ("pin" as const) : ("note" as const);
+        return e.files.filter(isPhoto).map((photo) => ({ photo, source, text: e.text, by: e.by, day: day(photo.takenAt, e.at), stageKey: e.source?.stageKey ?? null, pin }));
+      }),
       ...this.o.projects
         .readAllUpdates()
         .filter((u) => u.projectId === projectId)
         .flatMap((u) =>
           u.photos.filter(isPhoto).map((photo) => ({
-            photo, text: [tasks.get(u.taskId), u.remarks].filter(Boolean).join(": "), by: u.by, day: photo.takenAt ? day(photo.takenAt, "") : u.workDate, stageKey: u.stageKey, pin: null,
+            photo, source: "update" as const, text: [tasks.get(u.taskId), u.remarks].filter(Boolean).join(": "), by: u.by, day: photo.takenAt ? day(photo.takenAt, "") : u.workDate, stageKey: u.stageKey, pin: null,
           })),
         ),
     ];

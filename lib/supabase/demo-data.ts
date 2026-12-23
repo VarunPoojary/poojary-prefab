@@ -18,6 +18,7 @@ import { LocalPayrollRepository } from "@/lib/payroll/local-repo";
 import { LocalProjectRepository, type Actor } from "@/lib/projects/local-repo";
 import { AUTO_PROGRESS_KEY, BAY_PROGRESS_KEY, ERECTIONS_KEY, MEMBERS_KEY, RECEIPTS_KEY } from "@/lib/members/types";
 import { CHECKLIST_ANSWERS_KEY, CHECKLISTS_KEY, QUALITY_GATES_KEY, SNAGS_KEY } from "@/lib/quality/types";
+import { REPORTS_KEY } from "@/lib/reports/types";
 import { SettingsStore, defaultSettings } from "@/lib/settings/store";
 import { memoryStorage } from "@/lib/storage";
 import { COLLECTIONS } from "./collections";
@@ -79,6 +80,7 @@ export async function buildDemoData(now = Date.now()): Promise<StartingData> {
   for (const key of [SNAGS_KEY, CHECKLISTS_KEY, CHECKLIST_ANSWERS_KEY, QUALITY_GATES_KEY]) data.setItem(key, "[]");
   // And member registers with their site records.
   for (const key of [MEMBERS_KEY, RECEIPTS_KEY, ERECTIONS_KEY, BAY_PROGRESS_KEY, AUTO_PROGRESS_KEY]) data.setItem(key, "[]");
+  data.setItem(REPORTS_KEY, "[]");
 
   const logins: StartingData["logins"] = [];
   const stored = people.logins();

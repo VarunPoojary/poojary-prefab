@@ -15,6 +15,8 @@ import { drawingRepo } from "@/lib/drawings";
 import { projectRepo } from "@/lib/projects";
 import { memberRepo } from "@/lib/members";
 import { qualityRepo } from "@/lib/quality";
+import { reportRepo } from "@/lib/reports";
+import { shareRepo } from "@/lib/share";
 import { settingsRepo } from "@/lib/settings";
 import { cloudEnabled, cloudStorage } from "@/lib/supabase";
 import { callApi } from "@/lib/supabase/client";
@@ -133,6 +135,8 @@ export function useResetDemoData() {
       await drawingRepo.resetDemoData?.();
       await qualityRepo.resetDemoData?.();
       await memberRepo.resetDemoData?.();
+      await reportRepo.resetDemoData?.();
+      await shareRepo.reset?.();
       await attendanceRepo.resetDemoData?.();
       await expenseRepo.resetDemoData?.();
       await payrollRepo.resetDemoData?.();

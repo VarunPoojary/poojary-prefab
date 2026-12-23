@@ -61,11 +61,13 @@ After pulling new code, restart `npm run dev` (new pages) and use **Reset demo d
    [`supabase/migrations/20261124000000_init.sql`](supabase/migrations/20261124000000_init.sql), then
    [`supabase/migrations/20261124000001_grants.sql`](supabase/migrations/20261124000001_grants.sql), then
    [`supabase/migrations/20261128000000_custom_roles.sql`](supabase/migrations/20261128000000_custom_roles.sql), then
-   [`supabase/migrations/20261129000000_files_50mb.sql`](supabase/migrations/20261129000000_files_50mb.sql) (or `supabase db push`
+   [`supabase/migrations/20261129000000_files_50mb.sql`](supabase/migrations/20261129000000_files_50mb.sql), then
+   [`supabase/migrations/20261223000000_share_links.sql`](supabase/migrations/20261223000000_share_links.sql) (or `supabase db push`
    with the Supabase CLI). They create `app_records`, `file_meta`, the table privileges, the row level security
    policies, realtime and the private Storage bucket `files`. *permission denied for table app_records* means the
-   second file has not been run. The last file raises the Storage limit to 50 MB per file for project documents; also
-   check that *Storage → Settings → Upload file size limit* for the whole project is at least 50 MB.
+   second file has not been run. The `files_50mb` file raises the Storage limit to 50 MB per file for project documents; also
+   check that *Storage → Settings → Upload file size limit* for the whole project is at least 50 MB. The `share_links`
+   file only adds a table for client links; until it is run, everything else works and *Client links* says what is missing.
 3. **Keys:** copy `.env.example` to `.env.local` and fill in from *Project Settings → API*: the project URL, the
    publishable / anon key and the service-role / secret key. The service-role key is used only by the server (API routes
    and the seed script) – never give it a `NEXT_PUBLIC_` name.
@@ -163,6 +165,8 @@ The starting roles:
 | Project progress, tasks, notes | ✔ | ✔ (team) | ✘ |
 | Site attendance (log / edit last 7 days) | ✔ (any date) | Site managers of the project | ✘ |
 | Attendance page | ✔ | Factory / office supervisors (their location only) | ✘ |
+| Progress reports: make / delete | ✔ / ✔ | Site managers of the project / project manager | ✘ |
+| Client links | ✔ | Project manager | ✘ |
 | Project expenses: see / request | ✔ | Site managers of the project | ✘ |
 | Expenses: accept, reject, edit, delete, budget vs actual | ✔ | ✘ | ✘ |
 | Expenses: mark Accepted as Paid, Expenses page | ✔ | ✘ | ✔ |
@@ -369,6 +373,17 @@ admins and roles with the Payroll page (needs `20261128000000_custom_roles.sql`)
   friendly **+ Update** (backdating allowed, no future dates, never above the total, negative corrections admin-only
   with a note, site photos); delay reason required once a task or stage is late; S-curve (planned vs actual); site
   labour for the last 7 days and productivity per task.
+- **Reports tab** – for the project's team and Admin.
+  - **Progress reports:** Admin, the project manager and site engineers choose a period, marked sheets (up to 12, approved
+    revisions only) and photos (up to 60). The PDF on the letterhead shows overall and stage progress *on the day it is made*,
+    the work done in the period, steel and sheeting, and open snags if ticked. It never holds money, notes, photo captions or
+    names of people. It is made on the device, stored once and never made again; Admin and the project manager can delete it.
+    Photos of notes, site receipts and snags start unticked: look at them before you add them.
+  - **Client links** (Admin and the project manager): a page without a login at `/s/<token>`. Either *live progress*
+    (always: progress, planned completion, steel, sheeting; by choice: approved drawings, progress photos without captions,
+    open snags with photos of snags and receipts) or *one report*. Works 7, 30, 90 or 180 days, with an optional password
+    (5 wrong tries lock it for 15 minutes), and can be stopped at any time. The address is shown once: only its hash is
+    stored. Drawings that are not approved never show. Snag titles and the project name are shown as typed.
 - **Expenses tab** and **Attendance tab** – see below.
 - **Inventory tab** – company tools at this site (count, due-back date, overdue / project-closed warnings), material
   for this project (received, returned, used) and this project's inventory timeline. The team can read it; roles with
@@ -889,6 +904,19 @@ in as, the steps and the expected result (✅). To switch user: avatar → **Log
 | EQ5 | Admin | Raise a High snag → Quality → Handover → switch the gate on | Progress tab shows *Blocked by the quality gate*; an update on a Handover task is refused; Overview and Site dashboard show it |
 | EQ6 | Admin | *Allow handover anyway* with a reason, then raise another High snag | Allowed at first; blocked again by the new snag only |
 
+#### Reports and client links
+
+| # | As | Steps | ✅ Expected |
+|---|---|---|---|
+| ER1 | Site engineer | A project → Reports → **Make report** → *Make PDF* | Listed as Report 1; the PDF shows stages, work of the period, marked sheets and photos; no ₹, notes or names; no *Client links* card |
+| ER2 | Admin | Client links → **New client link**, password, *Make link* → copy it → open it signed out | Asks for the password; then progress, approved drawings and photos, no menu |
+| ER3 | – | Type a wrong password 5 times | *Try again in 15 minutes*; the right one is refused too until then |
+| ER4 | Admin | Upload a new revision without approving it, reload the client page | The client still gets the approved revision |
+| ER5 | Admin | *Stop* the link, reload the client page | *This link does not work*, the same as for a made-up address |
+| ER6 | Admin | Report → *Client link*, open it; then delete the report | Only this PDF opens; after the deletion the link does not work |
+
+In browser-only mode a link opens only in the browser that made it.
+
 #### Site work
 
 Needs a member list in Excel or CSV with piece mark, length, quantity and weight.
@@ -1095,6 +1123,7 @@ the **Supabase database** or this browser's localStorage – chosen by whether `
 | Sign-in | Supabase Auth + `app/api/auth/*` | Each login is a Supabase Auth user (internal e-mail `<employee id>@users.poojary-prefab.app`, `app_metadata.employee_id`). `/api/auth/login` finds the login by username / mobile, applies the lockout and the disabled check, then returns the Supabase session. `/api/auth/change-password` changes the user's own password. Role, enabled, must-change and session version stay in the login record |
 | Login admin | `app/api/admin/logins` | Create login / reset password set the temporary password in Supabase Auth (admins only, service-role key on the server) |
 | Files | Storage bucket `files`, table `file_meta` | `lib/files/supabase-store.ts` |
+| Client links | table `share_links`, `app/api/share-links`, `app/api/share/[token]` | Closed to browsers (no RLS policy, no table rights). The server checks that the caller is Admin or the project's manager. The public routes find a link by the SHA-256 of its token, read only that project's records, build the page with `lib/share/view.ts` and hand out 60-second file addresses for the files on that page only |
 | Starting data | `npm run db:seed`, `app/api/admin/reset-demo` | `lib/supabase/demo-data.ts` builds the data with the same repositories and seeds |
 | Security | `supabase/migrations/…_init.sql` | RLS: enabled logins read everything; logins / employees / lookups / settings writable by admins only; payroll by admins and the Accountant; everything else by any enabled login. A disabled login loses database access at once |
 
@@ -1122,6 +1151,8 @@ implementation kept for reference.
 | Payroll | `lib/payroll/index.ts` | `local-repo.ts` | `api-repo.ts` | `lib/payroll/calc.ts`, `lib/paise.ts` |
 | Quality | `lib/quality/index.ts` | `local-repo.ts` | – | `lib/quality/rules.ts` |
 | Members and site work | `lib/members/index.ts` | `local-repo.ts` | – | `lib/members/rules.ts`, `lib/members/import.ts` |
+| Reports | `lib/reports/index.ts` | `local-repo.ts` | – | `lib/reports/rules.ts` |
+| Client links | `lib/share/index.ts` | `local.ts` | `cloud.ts`, `server.ts` | `lib/share/service.ts`, `lib/share/view.ts` |
 | Settings | `lib/settings/index.ts` | `local-repo.ts`, `store.ts` | – | – |
 | Notifications | `lib/notifications/index.ts` | `store.ts` | (server creates them) | – |
 | Files | `lib/files/index.ts` | `indexeddb-store.ts` | `api-store.ts` | `image.ts`, `exif.ts` |
@@ -1198,6 +1229,9 @@ Suggested tables: `quotations`, `clients`, `client_contacts`, `enquiries`, `enqu
 | Inventory categories, units and reasons (defaults) | `DEFAULT_LISTS` in `lib/projects/config.ts` (edit in Settings → Lists) |
 | Snag, checklist and quality gate rules; default checklists | `lib/quality/rules.ts`, `lib/quality/local-repo.ts`, `lib/quality/templates.ts` (edit in Settings → Checklists) |
 | Member import (headings it knows), piece counts, automatic progress | `lib/members/import.ts`, `lib/members/rules.ts` |
+| What a client sees behind a link (every field is named there) | `lib/share/view.ts` |
+| Client link days, password length, tries and lock time | `lib/share/rules.ts` |
+| Progress report contents and layout; sheet and photo sizes in it | `lib/reports/rules.ts`, `components/pdf/ReportDocument.tsx`, `components/reports/pictures.ts` |
 | Project / employee tabs | `lib/projects/tabs.ts`, `lib/employees/tabs.ts` |
 | Attendance statuses, edit window (7 days), reminder times, photo distance | `lib/attendance/config.ts` |
 | Attendance photo date check (rule and labels) | `photoDateCheck`, `photoCheckLabel` in `lib/attendance/rules.ts` |

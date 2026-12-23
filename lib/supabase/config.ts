@@ -16,6 +16,8 @@ export const showDemoAccounts = process.env.NEXT_PUBLIC_SHOW_DEMO_ACCOUNTS === "
 export const RECORDS_TABLE = "app_records";
 export const FILE_META_TABLE = "file_meta";
 export const FILES_BUCKET = "files";
+/** Links for clients. Only the server can read or write this table. */
+export const SHARE_LINKS_TABLE = "share_links";
 
 /**
  * Each app login is a Supabase Auth user with this internal e-mail address (people still sign in with their

@@ -128,8 +128,11 @@ export interface PinSpot {
 }
 export type ListedPin = PinView & { spot: PinSpot | null };
 
+/** Where a photo was added: a progress update, an erection entry, a site receipt, a pin, a snag or a plain timeline note. */
+export type PhotoSource = "update" | "erection" | "receipt" | "pin" | "snag" | "note";
 export interface SitePhoto {
   photo: PhotoRef;
+  source: PhotoSource;
   /** Caption: the note, or the task and remarks of a progress update. */
   text: string;
   by: string;

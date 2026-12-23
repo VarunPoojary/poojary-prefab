@@ -53,6 +53,7 @@ export const COLLECTIONS: Record<string, CollectionKind> = {
   "pppl.erections.v1": { kind: "rows", idField: "id" },
   "pppl.bay-progress.v1": { kind: "rows", idField: "id" },
   "pppl.auto-progress.v1": { kind: "rows", idField: "id" },
+  "pppl.reports.v1": { kind: "rows", idField: "id" },
   "pppl.vendors.v1": { kind: "rows", idField: "id" },
   "pppl.vendor-counter.v1": { kind: "value" },
   "pppl.settings.v1": { kind: "value" },
