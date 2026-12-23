@@ -1,5 +1,6 @@
 "use client";
 
+import "@/lib/members"; // Tasks worked out from site records must be known wherever progress is entered.
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { projectRepo } from "./index";
 import type { EventListParams, ProjectListParams } from "./types";

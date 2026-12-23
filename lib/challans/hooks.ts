@@ -12,6 +12,7 @@ export const challanKeys = {
   detail: (id: string) => ["challans", "detail", id] as const,
   projects: ["challans", "projects"] as const,
   stock: ["inventory", "challan-stock"] as const,
+  pieces: (projectId: string) => ["challans", "pieces", projectId] as const,
 };
 
 export const useChallanAccess = () => useQuery({ queryKey: challanKeys.access, queryFn: () => challanRepo.access() });
@@ -21,6 +22,7 @@ export const useChallan = (id: string | null) => useQuery({ queryKey: challanKey
 export const useChallanProjects = () => useQuery({ queryKey: challanKeys.projects, queryFn: () => challanRepo.projectOptions() });
 
 export const useChallanStock = () => useQuery({ queryKey: challanKeys.stock, queryFn: () => challanRepo.stockItems() });
+export const usePieceOptions = (projectId: string) => useQuery({ queryKey: challanKeys.pieces(projectId), queryFn: () => challanRepo.pieceOptions(projectId), enabled: !!projectId });
 export const usePrefill = () => useMutation({ mutationFn: (projectId: string) => challanRepo.prefill(projectId) });
 
 /** Challans move stock, so the inventory, project timelines and notifications refresh too. */

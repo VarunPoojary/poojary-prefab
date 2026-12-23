@@ -16,6 +16,7 @@ import { BUILDING_GRIDS_KEY, DRAWING_MEASUREMENTS_KEY, DRAWING_SCALES_KEY, DRAWI
 import { NotificationStore } from "@/lib/notifications/store";
 import { LocalPayrollRepository } from "@/lib/payroll/local-repo";
 import { LocalProjectRepository, type Actor } from "@/lib/projects/local-repo";
+import { AUTO_PROGRESS_KEY, BAY_PROGRESS_KEY, ERECTIONS_KEY, MEMBERS_KEY, RECEIPTS_KEY } from "@/lib/members/types";
 import { CHECKLIST_ANSWERS_KEY, CHECKLISTS_KEY, QUALITY_GATES_KEY, SNAGS_KEY } from "@/lib/quality/types";
 import { SettingsStore, defaultSettings } from "@/lib/settings/store";
 import { memoryStorage } from "@/lib/storage";
@@ -76,6 +77,8 @@ export async function buildDemoData(now = Date.now()): Promise<StartingData> {
   data.setItem(BUILDING_GRIDS_KEY, "[]");
   // And snags, checklists and handover gates.
   for (const key of [SNAGS_KEY, CHECKLISTS_KEY, CHECKLIST_ANSWERS_KEY, QUALITY_GATES_KEY]) data.setItem(key, "[]");
+  // And member registers with their site records.
+  for (const key of [MEMBERS_KEY, RECEIPTS_KEY, ERECTIONS_KEY, BAY_PROGRESS_KEY, AUTO_PROGRESS_KEY]) data.setItem(key, "[]");
 
   const logins: StartingData["logins"] = [];
   const stored = people.logins();

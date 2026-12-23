@@ -13,6 +13,7 @@ import { vendorRepo } from "@/lib/vendors";
 import { payrollRepo } from "@/lib/payroll";
 import { drawingRepo } from "@/lib/drawings";
 import { projectRepo } from "@/lib/projects";
+import { memberRepo } from "@/lib/members";
 import { qualityRepo } from "@/lib/quality";
 import { settingsRepo } from "@/lib/settings";
 import { cloudEnabled, cloudStorage } from "@/lib/supabase";
@@ -131,6 +132,7 @@ export function useResetDemoData() {
       await projectRepo.resetDemoData?.();
       await drawingRepo.resetDemoData?.();
       await qualityRepo.resetDemoData?.();
+      await memberRepo.resetDemoData?.();
       await attendanceRepo.resetDemoData?.();
       await expenseRepo.resetDemoData?.();
       await payrollRepo.resetDemoData?.();

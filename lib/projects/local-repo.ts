@@ -102,6 +102,22 @@ export interface LocalProjectOptions {
   now?: () => number;
 }
 
+/** The browser member store, which works out some tasks from site records. */
+export interface AutoTasks {
+  /** What gives this task its progress and total; null for a task that is entered by hand. */
+  covers(projectId: string, taskId: string): { totalFixed: boolean; scales: boolean } | null;
+  /** A task or stage was changed: work the totals out again. */
+  changed(projectId: string, by: string): void;
+}
+export interface AutoResult {
+  taskId: string;
+  completed: number;
+  total: number | null;
+  updates: ProgressUpdate[];
+  /** Earlier rows that `updates` stands for. */
+  replaces: (u: ProgressUpdate) => boolean;
+}
+
 export type EventInput = Omit<ProjectEvent, "id" | "projectId" | "at" | "by" | "mentions" | "files" | "automatic" | "adminOnly" | "tag" | "source" | "audience"> &
   Partial<Pick<ProjectEvent, "mentions" | "files" | "adminOnly" | "tag" | "source" | "audience">>;
 
@@ -118,6 +134,8 @@ export class LocalProjectRepository implements ProjectRepository {
   private readonly o: LocalProjectOptions;
   private readonly latencyMs: number;
   private readonly now: () => number;
+  /** Set by the browser member store. */
+  autoTasks: AutoTasks | null = null;
 
   constructor(o: LocalProjectOptions) {
     this.o = o;
@@ -291,6 +309,49 @@ export class LocalProjectRepository implements ProjectRepository {
     this.log(entries.map((x) => ({ ...this.event(x.projectId, x.by, x.event), ...(x.at ? { at: x.at } : {}) })));
   }
 
+  /**
+   * Sets tasks to totals worked out from other records. Not the same as addUpdate: nobody typed these, so there is no check of
+   * the team, of delay reasons or of reductions, and nothing is rounded. Called by the browser member store only.
+   */
+  applyAuto(projectId: string, by: string, results: AutoResult[]) {
+    const list = this.projects();
+    const p = list.find((x) => x.id === projectId);
+    if (!p) return;
+    const byTask = new Map(results.map((r) => [r.taskId, r]));
+    const changes: string[] = [];
+    const reached: ProjectEvent[] = [];
+    const stages = p.stages.map((s) => {
+      const next = {
+        ...s,
+        tasks: s.tasks.map((t) => {
+          const r = byTask.get(t.id);
+          if (!r || (r.completed === t.completed && r.total === t.total)) return t;
+          changes.push(`${t.name} ${t.completed} → ${r.completed}${r.total ? ` of ${r.total}` : ""} ${t.unit}`);
+          return { ...t, completed: r.completed, total: r.total };
+        }),
+      };
+      if (stagePct(s) < 99.999 && stagePct(next) >= 99.999)
+        reached.push(this.event(projectId, by, { type: "stage", text: `${stageMeta(s.key).label} reached 100%`, source: { kind: "stage", id: s.key, stageKey: s.key } }));
+      return next;
+    });
+    const old = this.updates();
+    const updates = [...old.filter((u) => u.projectId !== projectId || !results.some((r) => r.replaces(u))), ...results.flatMap((r) => r.updates)];
+    const order = (rows: ProgressUpdate[]) => JSON.stringify([...rows].sort((a, b) => a.id.localeCompare(b.id)));
+    if (order(updates) !== order(old)) this.write(UPDATES_KEY, updates);
+    if (!changes.length) return;
+    this.saveProjects(list.map((x) => (x.id === projectId ? { ...p, stages, updatedAt: this.iso() } : x)));
+    this.log([this.event(projectId, by, { type: "progress", text: `Worked out from site records: ${changes.join("; ")}`, source: { kind: "sitework", id: "" } }), ...reached]);
+  }
+
+  adminIds() {
+    return activeAdminIds(this.o.people.logins(), this.o.people.employees());
+  }
+
+  /** Photos of deliveries and erection, which are kept on their timeline entries. */
+  readSiteWorkPhotos(projectId: string): ProjectEvent[] {
+    return clone(this.allEvents().filter((e) => e.projectId === projectId && e.source?.kind === "sitework" && e.files.length));
+  }
+
   /* ---------- access ---------- */
 
   private async actor(): Promise<Actor> {
@@ -371,8 +432,7 @@ export class LocalProjectRepository implements ProjectRepository {
   }
 
   private notifyAdmins(items: Omit<NewNotification, "userId">[]) {
-    const admins = activeAdminIds(this.o.people.logins(), this.o.people.employees());
-    this.o.notifications.push(admins.flatMap((userId) => items.map((i) => ({ ...i, userId }))));
+    this.o.notifications.push(this.adminIds().flatMap((userId) => items.map((i) => ({ ...i, userId }))));
   }
 
   /* ---------- creation ---------- */
@@ -1015,7 +1075,9 @@ export class LocalProjectRepository implements ProjectRepository {
   }
 
   async setStageApplicable(id: string, stage: StageKey, notApplicable: boolean): Promise<Project> {
-    return this.change(id, {}, (p) => {
+    let by = "";
+    const res = await this.change(id, {}, (p, a) => {
+      by = a.id;
       const s = p.stages.find((x) => x.key === stage)!;
       if (s.notApplicable === notApplicable) return { project: p };
       if (notApplicable && p.stages.filter((x) => !x.notApplicable).length === 1) throw new ValidationError(["At least one stage must stay applicable."]);
@@ -1024,6 +1086,8 @@ export class LocalProjectRepository implements ProjectRepository {
         events: [{ type: "stage", text: `${stageMeta(stage).label} marked ${notApplicable ? "Not applicable" : "applicable again"}`, source: { kind: "stage", id: stage, stageKey: stage } }],
       };
     });
+    this.autoTasks?.changed(id, by);
+    return res;
   }
 
   private findTask(p: Project, taskId: string): { stage: Stage; task: Task } {
@@ -1054,7 +1118,9 @@ export class LocalProjectRepository implements ProjectRepository {
 
   async addTask(id: string, stage: StageKey, input: NewTask): Promise<Project> {
     let notices: NewNotification[] = [];
+    let by = "";
     const res = await this.change(id, {}, (p, a) => {
+      by = a.id;
       const issues = validateTask(input);
       if (issues.length) throw new ValidationError(issues);
       this.checkAssignee(p, input.assignedTo);
@@ -1082,16 +1148,22 @@ export class LocalProjectRepository implements ProjectRepository {
       };
     });
     this.o.notifications.push(notices);
+    this.autoTasks?.changed(id, by);
     return res;
   }
 
   async updateTask(id: string, taskId: string, input: NewTask, reason = ""): Promise<Project> {
     let notices: NewNotification[] = [];
+    let by = "";
     const res = await this.change(id, {}, (p, a) => {
+      by = a.id;
       const { stage, task } = this.findTask(p, taskId);
+      const auto = this.autoTasks?.covers(id, taskId);
       const issues = validateTask(input);
+      if (auto && (input.measure !== task.measure || input.unit.trim() !== task.unit)) issues.push("The unit can't change while this task is worked out from the site records.");
+      if (auto?.totalFixed && input.total !== task.total) issues.push("The total comes from the member register while this task is worked out from the site records.");
       if (input.measure !== task.measure && task.completed > 0) issues.push("The measurement type can't change after progress has been posted.");
-      if (input.measure === "quantity" && input.total !== null && input.total < task.completed) issues.push(`The total can't be below what is already completed (${task.completed} ${task.unit}).`);
+      if (!auto?.scales && input.measure === "quantity" && input.total !== null && input.total < task.completed) issues.push(`The total can't be below what is already completed (${task.completed} ${task.unit}).`);
       if (issues.length) throw new ValidationError(issues);
       this.checkAssignee(p, input.assignedTo);
       if ((input.weight ?? 1) !== task.weight && a.role !== "admin") throw new ValidationError(["Only admins can change a task's weight."]);
@@ -1125,6 +1197,7 @@ export class LocalProjectRepository implements ProjectRepository {
       };
     });
     this.o.notifications.push(notices);
+    this.autoTasks?.changed(id, by);
     return res;
   }
 
@@ -1195,6 +1268,7 @@ export class LocalProjectRepository implements ProjectRepository {
     const { stage, task } = this.findTask(p, taskId);
     this.factoryOnly(p, a, stage);
     if (stage.notApplicable) throw new ValidationError(["This stage is marked Not applicable."]);
+    if (this.autoTasks?.covers(id, taskId)) throw new ValidationError(["This task is worked out from the Site work records. Add the challan, receipt, erection or sheeting there."]);
     const check = checkUpdate(task, input, { today: this.today(), isAdmin: a.role === "admin" });
     if (check.issues.length) throw new ValidationError(check.issues);
     if (stage.key === "handover" && check.delta > 0) this.checkGate(id);
@@ -1364,7 +1438,7 @@ export class LocalProjectRepository implements ProjectRepository {
           .flatMap((s) =>
             s.tasks
               .filter((t) => t.assignedTo === a.id && (taskPct(t) ?? 0) < 99.999)
-              .map((t) => ({ projectId: p.id, projectCode: p.code, projectName: p.name, stageKey: s.key, task: clone(t), behind: taskBehind(t, today) })),
+              .map((t) => ({ projectId: p.id, projectCode: p.code, projectName: p.name, stageKey: s.key, task: clone(t), behind: taskBehind(t, today), auto: !!this.autoTasks?.covers(p.id, t.id) })),
           ),
       )
       .sort((x, y) => Number(y.behind) - Number(x.behind) || (x.task.plannedEnd || "9999").localeCompare(y.task.plannedEnd || "9999"));

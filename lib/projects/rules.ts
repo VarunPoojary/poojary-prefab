@@ -294,7 +294,8 @@ export function checkUpdate(task: Task, input: NewUpdate, opts: { today: string;
   if (input.value === null || Number.isNaN(input.value)) issues.push(task.measure === "percent" ? "Enter the % reached." : "Enter the quantity done.");
   else delta = task.measure === "percent" ? input.value - task.completed : input.value;
   const max = task.measure === "percent" ? 100 : task.total ?? 0;
-  const runningTotal = round1(task.completed + delta);
+  // Totals worked out from the member register have three decimals (kg in a tonne), which must be reachable by hand too.
+  const runningTotal = task.measure === "percent" ? round1(task.completed + delta) : Math.round((task.completed + delta) * 1000) / 1000;
   if (input.value !== null) {
     if (task.measure === "percent" && (input.value < 0 || input.value > 100)) issues.push("Enter a % between 0 and 100.");
     else if (runningTotal > max + 1e-9) issues.push(`Completed can't go above the total (${max}${task.measure === "percent" ? "%" : ` ${task.unit}`}).`);

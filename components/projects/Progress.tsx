@@ -37,11 +37,20 @@ import { useList, useSettings } from "@/lib/settings/hooks";
 import { BehindFlag, ProgressBar, pctText } from "./bits";
 import { HandoverBlocked } from "@/components/quality/HandoverGate";
 import { GanttChart } from "./Gantt";
+import { useSiteWork } from "@/lib/members/hooks";
+import { siteWorkHref, totalFromRegister } from "@/lib/members/rules";
+import type { AutoKey } from "@/lib/members/types";
 import { useManDays } from "@/lib/attendance/hooks";
 import { addDays, dayLabel, productivity } from "@/lib/attendance/rules";
 
 const issuesOf = (e: unknown) => (e && typeof e === "object" && "issues" in e ? (e as { issues: string[] }).issues : [e instanceof Error ? e.message : String(e)]);
 const fmtNum = (n: number | null) => (n === null ? "–" : Number.isInteger(n) ? n.toLocaleString("en-IN") : n.toLocaleString("en-IN", { maximumFractionDigits: 1 }));
+
+/** Tasks that are worked out from the Site work records. */
+function useAutoTask(projectId: string, taskId: string | undefined) {
+  const { data } = useSiteWork(projectId);
+  return !!taskId && !!data?.auto.taskIds.includes(taskId);
+}
 
 export const STATUS_CHIP: Record<TaskStatus, [string, string]> = {
   not_started: ["Not started", "bg-slate-100 text-slate-600"],
@@ -153,7 +162,9 @@ function TaskSheet({ project, stage, task, onClose }: { project: Project; stage:
   const { data: updates = [], isPending } = useUpdates(project.id, task.id);
   const { data: md } = useManDays(project.id);
   const [updating, setUpdating] = useState(false);
-  const canUpdate = project.status === "active" && !stage.notApplicable;
+  const router = useRouter();
+  const auto = useAutoTask(project.id, task.id);
+  const canUpdate = project.status === "active" && !stage.notApplicable && !auto;
   const prod = md && task.measure === "quantity" ? productivity(updates, Object.fromEntries(Object.entries(md).map(([d, v]) => [d, v.employees + v.casual]))) : null;
   return (
     <Modal
@@ -169,6 +180,7 @@ function TaskSheet({ project, stage, task, onClose }: { project: Project; stage:
               <Icon icon={Plus} size={14} className="inline-block align-[-2px]" /> Add update
             </Button>
           ) : null}
+          {auto ? <Button onClick={() => router.push(siteWorkHref(project.id, task.templateKey))}>Open Site work</Button> : null}
         </>
       }
     >
@@ -203,6 +215,7 @@ function TaskSheet({ project, stage, task, onClose }: { project: Project; stage:
           Blocked: {task.blocked.reason} <span className="text-xs">({userName(task.blocked.by)}, {formatDate(task.blocked.at)})</span>
         </p>
       ) : null}
+      {auto ? <p className="mb-3 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">Worked out from the Site work records, so it takes no updates by hand.</p> : null}
       <h4 className="mb-2 text-sm font-semibold text-slate-800">Update history</h4>
       {isPending ? (
         <p className="text-sm text-slate-500">Loading…</p>
@@ -266,6 +279,7 @@ function TaskDialog({ project, stage, task, onClose }: { project: Project; stage
   const team = [...new Set([project.projectManagerId, ...project.team.map((m) => m.employeeId)])].filter((id) => onTeam(project, id, today));
   const endMoved = !!task?.plannedEnd && f.plannedEnd !== task.plannedEnd;
   const isAdmin = user?.role === "admin";
+  const auto = useAutoTask(project.id, task?.id);
 
   return (
     <Modal
@@ -303,6 +317,11 @@ function TaskDialog({ project, stage, task, onClose }: { project: Project; stage
               ))}
             </div>
           </div>
+        ) : null}
+        {auto ? (
+          <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900 sm:col-span-2">
+            This task is worked out from the Site work records. Its unit{totalFromRegister(task!.templateKey as AutoKey) ? " and total" : ""} can&apos;t change while that is on.
+          </p>
         ) : null}
         <TextField className="sm:col-span-2" label="Task name" required value={f.name} onChange={(v) => set({ name: v, templateKey: null })} />
         <div className="sm:col-span-2">
@@ -569,6 +588,7 @@ function TaskRow({ project, stage, task, onOpen, onUpdate, onEdit }: { project: 
   const [today] = useState(() => todayIso());
   const pct = taskPct(task);
   const status = taskStatus(task);
+  const auto = useAutoTask(project.id, task.id);
   const behind = taskBehind(task, today);
   const block = useProjectMutation((reason: string | null) => projectRepo.setBlocked(project.id, task.id, reason));
   const del = useProjectMutation(() => projectRepo.deleteTask(project.id, task.id));
@@ -581,6 +601,7 @@ function TaskRow({ project, stage, task, onOpen, onUpdate, onEdit }: { project: 
           <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
             <span className={`rounded-lg px-2 py-0.5 font-semibold ${STATUS_CHIP[status][1]}`}>{STATUS_CHIP[status][0]}</span>
             <BehindFlag behind={behind} />
+            {auto ? <span className="rounded-lg bg-sky-50 px-2 py-0.5 font-medium text-sky-900">Automatic</span> : null}
             {task.measure === "quantity" ? (
               task.total ? (
                 <span>
@@ -598,7 +619,7 @@ function TaskRow({ project, stage, task, onOpen, onUpdate, onEdit }: { project: 
           </span>
         </button>
         <div className="flex items-center gap-1">
-          {active && status !== "completed" ? (
+          {active && status !== "completed" && !auto ? (
             <Button variant="primary" onClick={onUpdate}>
               <Icon icon={Plus} size={14} className="inline-block align-[-2px]" /> Update
             </Button>

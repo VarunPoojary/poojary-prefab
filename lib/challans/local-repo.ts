@@ -3,6 +3,8 @@ import { CrmNotFoundError, ValidationError, type Client } from "@/lib/crm/types"
 import type { Actor, LocalInventoryRepository } from "@/lib/inventory/local-repo";
 import { balances, storeQty } from "@/lib/inventory/rules";
 import type { Place } from "@/lib/inventory/types";
+import { memberText } from "@/lib/members/register";
+import type { MemberView } from "@/lib/members/types";
 import { todayIso } from "@/lib/projects/rules";
 import { ProjectForbiddenError, type Project } from "@/lib/projects/types";
 import { appStorage, type KeyValueStorage } from "@/lib/storage";
@@ -13,14 +15,35 @@ import type { ChallanAccess, ChallanFilters, ChallanInput, ChallanPrefill, Chall
 export const CHALLANS_KEY = "pppl.challans.v1";
 export const CHALLAN_COUNTERS_KEY = "pppl.challan-counters.v1";
 
+/** Also read by the browser member store, which works out what was dispatched. */
+export function readChallans(storage: KeyValueStorage): DeliveryChallan[] {
+  try {
+    const v = JSON.parse(storage.getItem(CHALLANS_KEY) ?? "[]");
+    return Array.isArray(v) ? (v as DeliveryChallan[]).map(normaliseChallan) : [];
+  } catch {
+    return [];
+  }
+}
+
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const newId = () => `dc_${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Math.random().toString(36).slice(2)}`;
+
+/** The member register, for piece-mark lines. */
+export interface ChallanPieces {
+  options(projectId: string): MemberView[];
+  /** Problems with the piece marks of a challan before it is saved. */
+  checkChallan(challan: ChallanInput, saved: DeliveryChallan | null): string[];
+  hasReceipt(challanId: string): boolean;
+  /** What was dispatched changed. */
+  changed(projectId: string, by: string): void;
+}
 
 export interface LocalChallanOptions {
   storage?: () => KeyValueStorage;
   inventory: Pick<LocalInventoryRepository, "challanIssue" | "reviseChallanIssue" | "voidChallanIssue" | "readAllTxns" | "readAllItems">;
   projects: () => Project[];
   clients: () => Client[];
+  pieces?: ChallanPieces;
   getActor: () => Promise<Actor | null>;
   latencyMs?: number;
   now?: () => number;
@@ -52,12 +75,7 @@ export class LocalChallanRepository implements ChallanRepository {
     return new Date(this.now()).toISOString();
   }
   private all(): DeliveryChallan[] {
-    try {
-      const v = JSON.parse(this.storage().getItem(CHALLANS_KEY) ?? "[]");
-      return Array.isArray(v) ? (v as DeliveryChallan[]).map(normaliseChallan) : [];
-    } catch {
-      return [];
-    }
+    return readChallans(this.storage());
   }
   private save(list: DeliveryChallan[]) {
     this.storage().setItem(CHALLANS_KEY, JSON.stringify(list));
@@ -90,8 +108,9 @@ export class LocalChallanRepository implements ChallanRepository {
     return p ? `${p.code} ${p.name}` : "";
   }
 
-  /** Checks the input and returns it cleaned up. `keepProject`: the challan's own project may have closed since. */
-  private clean(input: ChallanInput, keepProject?: string): ChallanInput {
+  /** Checks the input and returns it cleaned up. `saved`: the challan being changed; its own project may have closed since. */
+  private clean(input: ChallanInput, saved: DeliveryChallan | null = null): ChallanInput {
+    const keepProject = saved?.projectId;
     const c: ChallanInput = clone(input);
     if (c.kind !== "returnable") c.kind = "delivery";
     if (c.kind === "delivery") {
@@ -105,14 +124,30 @@ export class LocalChallanRepository implements ChallanRepository {
       unit: g.unit.trim(),
       qty: g.qty === null || Number.isNaN(Number(g.qty)) ? null : Number(g.qty),
       rate: g.rate === null || Number.isNaN(Number(g.rate)) ? null : Number(g.rate),
-      items: g.items.map((l) => ({ ...l, description: l.description.trim(), unit: l.unit.trim(), itemId: l.kind === "stock" ? l.itemId : null, qty: l.qty === null || Number.isNaN(Number(l.qty)) ? null : Number(l.qty) })),
+      items: g.items.map(({ memberId, replacement, ...l }) => ({
+        ...l,
+        description: l.description.trim(),
+        unit: l.unit.trim(),
+        itemId: l.kind === "stock" ? l.itemId : null,
+        qty: l.qty === null || Number.isNaN(Number(l.qty)) ? null : Number(l.qty),
+        ...(l.kind === "piece" ? { memberId, replacement: !!replacement } : {}),
+      })),
     }));
+    // Piece marks are printed as the register has them.
+    if (c.groups.some((g) => g.items.some((l) => l.kind === "piece"))) {
+      const marks = new Map((c.projectId ? (this.o.pieces?.options(c.projectId) ?? []) : []).map((m) => [m.id, m]));
+      for (const l of c.groups.flatMap((g) => g.items)) {
+        const m = l.kind === "piece" && marks.get(l.memberId ?? "");
+        if (m) l.description = `${memberText(m)}${l.replacement ? " (replacement)" : ""}`;
+      }
+    }
     const issues = validateChallan(c, todayIso(this.now()));
     if (c.projectId) {
       const p = this.o.projects().find((x) => x.id === c.projectId);
       if (!p) issues.push("Choose the project.");
       else if (p.status !== "active" && p.status !== "on_hold" && p.id !== keepProject) issues.push(`${p.name} is completed or cancelled; material can't be sent to it.`);
     }
+    if (!issues.length) issues.push(...(this.o.pieces?.checkChallan(c, saved) ?? []));
     if (issues.length) throw new ValidationError(issues);
     return c;
   }
@@ -160,6 +195,11 @@ export class LocalChallanRepository implements ChallanRepository {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  async pieceOptions(projectId: string): Promise<MemberView[]> {
+    await this.editor();
+    return this.o.pieces?.options(projectId) ?? [];
+  }
+
   async create(input: ChallanInput): Promise<DeliveryChallan> {
     const a = await this.editor();
     const c = this.clean(input);
@@ -175,6 +215,7 @@ export class LocalChallanRepository implements ChallanRepository {
     if (lines.length) ch.txnId = this.o.inventory.challanIssue(a, this.entry(ch, lines)).id;
     this.storage().setItem(CHALLAN_COUNTERS_KEY, JSON.stringify({ ...counters, [key]: n }));
     this.save([...this.all(), ch]);
+    this.o.pieces?.changed(ch.projectId, a.id);
     return clone(ch);
   }
 
@@ -182,7 +223,7 @@ export class LocalChallanRepository implements ChallanRepository {
     const a = await this.editor();
     const cur = this.find(id);
     // The kind is fixed once saved: it decides the number and the kind of stock entry.
-    const c = this.clean({ ...input, kind: cur.kind }, cur.projectId);
+    const c = this.clean({ ...input, kind: cur.kind }, cur);
     const next: DeliveryChallan = { ...cur, ...c, updatedAt: this.iso(), updatedBy: a.id };
     const lines = stockLines(next);
     const txn = cur.txnId ? this.o.inventory.readAllTxns().find((t) => t.id === cur.txnId && !t.cancelled) : undefined;
@@ -194,6 +235,7 @@ export class LocalChallanRepository implements ChallanRepository {
     } else if (lines.length) next.txnId = this.o.inventory.challanIssue(a, issue).id;
     else next.txnId = null;
     this.save(this.all().map((x) => (x.id === id ? next : x)));
+    for (const p of new Set([cur.projectId, next.projectId])) this.o.pieces?.changed(p, a.id);
     return clone(next);
   }
 
@@ -201,8 +243,10 @@ export class LocalChallanRepository implements ChallanRepository {
     const a = await this.actor();
     if (a.role !== "admin") throw new ProjectForbiddenError("Only admins can delete a challan.");
     const cur = this.find(id);
+    if (this.o.pieces?.hasReceipt(id)) throw new ValidationError([`${cur.code} was already received at site. Delete the site receipt first (project → Site work → Deliveries).`]);
     if (cur.txnId) this.o.inventory.voidChallanIssue(a, cur.txnId, `${CHALLAN_TITLE[cur.kind]} ${cur.code} deleted`);
     this.save(this.all().filter((x) => x.id !== id));
+    this.o.pieces?.changed(cur.projectId, a.id);
   }
 
   /** The inventory entry for a challan: an issue from the store, or (returnable) a move of tools to the site. */

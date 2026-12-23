@@ -33,9 +33,16 @@ export interface ChallanRefs {
 
 export interface ChallanLine {
   id: string;
-  /** "stock": an inventory variable item, issued from the store. "extra": printed only. */
-  kind: "stock" | "extra";
+  /**
+   * "stock": an inventory variable item, issued from the store. "piece": a piece mark of the project's member register; it
+   * does not touch the stock. "extra": printed only.
+   */
+  kind: "stock" | "piece" | "extra";
   itemId: string | null;
+  /** Piece marks: the member. */
+  memberId?: string;
+  /** Piece marks: sent again for a short or damaged piece, so it is not counted as dispatched twice. */
+  replacement?: boolean;
   description: string;
   qty: number | null;
   /** Unit as printed ("Nos", "RM", "Sheets"). */

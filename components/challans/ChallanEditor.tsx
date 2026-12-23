@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Package, Plus, Trash2, X } from "lucide-react";
+import { Download, Frame, Package, Plus, Trash2, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -9,7 +9,7 @@ import type { ChallanDoc } from "@/components/pdf/ChallanDocument";
 import { useToast } from "@/components/Providers";
 import { Button, Card, NumberField, TextArea, TextField, Toggle } from "@/components/ui/fields";
 import { Icon } from "@/components/ui/icons";
-import { useChallan, useChallanAccess, useChallanProjects, useChallanStock, usePrefill, useSaveChallan } from "@/lib/challans/hooks";
+import { useChallan, useChallanAccess, useChallanProjects, useChallanStock, usePieceOptions, usePrefill, useSaveChallan } from "@/lib/challans/hooks";
 import { CHALLAN_ITEM_KIND, CHALLAN_TITLE, GROUP_DEFAULTS, RETURNABLE_FROM, challanTotals, emptyChallan, fmtNum, groupAmount, newGroup, newLine, stateCode, stockLines } from "@/lib/challans/rules";
 import type { ChallanGroup, ChallanInput, ChallanKind, ChallanLine, ChallanParty, ChallanRefs, ChallanStockItem, DeliveryChallan } from "@/lib/challans/types";
 import { placeKey } from "@/lib/inventory/rules";
@@ -18,6 +18,8 @@ import { ValidationError } from "@/lib/crm/types";
 import { todayLocalIso } from "@/lib/format";
 import { formatINR } from "@/lib/money";
 import { useList } from "@/lib/settings/hooks";
+import { weightKg } from "@/lib/members/register";
+import { PiecePicker } from "./PiecePicker";
 
 const LivePreview = dynamic(() => import("@/components/pdf/LivePreview"), { ssr: false });
 
@@ -81,10 +83,12 @@ function ChallanEditor({ saved, kind, from, projectId, itemId }: { saved: Delive
   const units = useList("inventoryUnits");
   const { data: projects } = useChallanProjects();
   const { data: stock } = useChallanStock();
+  const [picking, setPicking] = useState<number | null>(null);
   const prefill = usePrefill();
   const save = useSaveChallan();
   const [record, setRecord] = useState<DeliveryChallan | null>(saved);
   const [c, setC] = useState<ChallanInput>(() => (saved ? toInput(saved) : { ...emptyChallan(todayLocalIso(), kind), ...(kind === "returnable" && from ? { from } : {}) }));
+  const { data: members } = usePieceOptions(c.projectId);
   const [baseline, setBaseline] = useState(() => JSON.stringify(c));
   const [issues, setIssues] = useState<string[]>([]);
   const [showPreview, setShowPreview] = useState(true);
@@ -97,10 +101,17 @@ function ChallanEditor({ saved, kind, from, projectId, itemId }: { saved: Delive
   const setLine = (gi: number, li: number, patch: Partial<ChallanLine>) =>
     setC((x) => ({ ...x, groups: x.groups.map((g, i) => (i === gi ? { ...g, items: g.items.map((l, j) => (j === li ? { ...l, ...patch } : l)) } : g)) }));
 
+  const pieces = c.groups.flatMap((g) => g.items.filter((l) => l.kind === "piece"));
+  const piecesKg = weightKg(pieces.map((l) => ({ qty: Number(l.qty ?? 0), unitWeightKg: members?.find((m) => m.id === l.memberId)?.unitWeightKg ?? 0 })));
   const unitLabel = (v: string) => units.label(v);
   const stockLine = (it: ChallanStockItem, qty: number | null = null) => newLine("stock", { itemId: it.id, description: [it.name, it.spec].filter((x) => x.trim()).join(" "), unit: unitLabel(it.unit), qty });
 
   const pickProject = (id: string, fresh = false) => {
+    // Piece marks belong to the register of one project.
+    if (id !== c.projectId && pieces.length) {
+      if (!confirm("Change the project? The piece marks on this challan are removed.")) return;
+      setC((x) => ({ ...x, groups: x.groups.map((g) => ({ ...g, items: g.items.filter((l) => l.kind !== "piece") })) }));
+    }
     set({ projectId: id });
     if (!id) return;
     if (!fresh && (c.shipTo.name || c.billTo.name) && !confirm("Fill in Ship to, Bill to and the order details from this project? What you typed there is replaced.")) return;
@@ -137,8 +148,8 @@ function ChallanEditor({ saved, kind, from, projectId, itemId }: { saved: Delive
 
   const switchKind = (k: ChallanKind) => {
     if (k === c.kind || record) return;
-    const hasStock = c.groups.some((g) => g.items.some((l) => l.kind === "stock"));
-    if (hasStock && !confirm(`Switch to ${CHALLAN_TITLE[k]}? The stock items on this challan are removed (extra lines stay).`)) return;
+    const hasStock = c.groups.some((g) => g.items.some((l) => l.kind !== "extra"));
+    if (hasStock && !confirm(`Switch to ${CHALLAN_TITLE[k]}? The stock items and piece marks on this challan are removed (extra lines stay).`)) return;
     setC((x) => ({
       ...x,
       kind: k,
@@ -148,7 +159,7 @@ function ChallanEditor({ saved, kind, from, projectId, itemId }: { saved: Delive
         ...g,
         // Swap the default heading and HSN only if they were left as they came.
         ...(g.heading === GROUP_DEFAULTS[x.kind].heading && g.hsn === GROUP_DEFAULTS[x.kind].hsn ? GROUP_DEFAULTS[k] : {}),
-        items: g.items.filter((l) => l.kind !== "stock"),
+        items: g.items.filter((l) => l.kind === "extra"),
       })),
     }));
   };
@@ -303,7 +314,7 @@ function ChallanEditor({ saved, kind, from, projectId, itemId }: { saved: Delive
 
             <Card
               title="Goods"
-              description={`Each row prints with its own number, HSN and quantity, with the items listed under it. ${returnable ? "Tools (permanent items) move to the site" : "Stock items come out of the store"}; extra lines are printed only.`}
+              description={`Each row prints with its own number, HSN and quantity, with the items listed under it. ${returnable ? "Tools (permanent items) move to the site" : "Stock items come out of the store. Piece marks come from the project's member register and do not touch the stock"}; extra lines are printed only.`}
               actions={
                 <Toggle checked={c.showPrices} onChange={(v) => set({ showPrices: v })} label="Show prices" hint="Rate, per and amount on the challan" />
               }
@@ -342,10 +353,10 @@ function ChallanEditor({ saved, kind, from, projectId, itemId }: { saved: Delive
                         return (
                           <div key={l.id} className="flex flex-wrap items-start gap-2 rounded-lg bg-slate-50 p-2 sm:flex-nowrap">
                             <span
-                              className={`mt-2 shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium ${l.kind === "stock" ? "bg-red-50 text-red-800" : "bg-slate-200 text-slate-600"}`}
-                              title={l.kind === "stock" ? (returnable ? "Moved to the site, to come back" : "Issued from the store") : "Printed only"}
+                              className={`mt-2 shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium ${l.kind === "stock" ? "bg-red-50 text-red-800" : l.kind === "piece" ? "bg-sky-100 text-sky-900" : "bg-slate-200 text-slate-600"}`}
+                              title={l.kind === "stock" ? (returnable ? "Moved to the site, to come back" : "Issued from the store") : l.kind === "piece" ? "Piece mark of the member register" : "Printed only"}
                             >
-                              {l.kind === "stock" ? (returnable ? "Tool" : "Stock") : "Extra"}
+                              {l.kind === "stock" ? (returnable ? "Tool" : "Stock") : l.kind === "piece" ? "Piece" : "Extra"}
                             </span>
                             <div className="min-w-0 flex-1 basis-60">
                               {l.kind === "stock" ? (
@@ -382,6 +393,8 @@ function ChallanEditor({ saved, kind, from, projectId, itemId }: { saved: Delive
                                     </p>
                                   ) : null}
                                 </>
+                              ) : l.kind === "piece" ? (
+                                <p className="break-words py-2 text-sm text-slate-900">{l.description}</p>
                               ) : (
                                 <input
                                   aria-label="Description"
@@ -393,7 +406,11 @@ function ChallanEditor({ saved, kind, from, projectId, itemId }: { saved: Delive
                               )}
                             </div>
                             <NumberField className="w-24 shrink-0" value={l.qty} onChange={(v) => setLine(gi, li, { qty: v })} placeholder="Qty" />
-                            <input aria-label="Unit" className={`${fieldCls} w-20 shrink-0`} value={l.unit} onChange={(e) => setLine(gi, li, { unit: e.target.value })} />
+                            {l.kind === "piece" ? (
+                              <span className="w-20 shrink-0 py-2 pl-3 text-sm text-slate-600">{l.unit}</span>
+                            ) : (
+                              <input aria-label="Unit" className={`${fieldCls} w-20 shrink-0`} value={l.unit} onChange={(e) => setLine(gi, li, { unit: e.target.value })} />
+                            )}
                             <Button size="sm" variant="danger" aria-label="Remove line" title="Remove line" onClick={() => setGroup(gi, { items: g.items.filter((_, j) => j !== li) })}>
                               <Icon icon={X} size={14} />
                             </Button>
@@ -405,6 +422,12 @@ function ChallanEditor({ saved, kind, from, projectId, itemId }: { saved: Delive
                           <Icon icon={Package} size={14} />
                           {returnable ? "Add tool" : "Add stock item"}
                         </Button>
+                        {!returnable && members?.length ? (
+                          <Button size="sm" onClick={() => setPicking(gi)}>
+                            <Icon icon={Frame} size={14} />
+                            Add piece marks
+                          </Button>
+                        ) : null}
                         <Button size="sm" onClick={() => setGroup(gi, { items: [...g.items, newLine("extra")] })}>
                           <Icon icon={Plus} size={14} />
                           Add extra line
@@ -419,6 +442,7 @@ function ChallanEditor({ saved, kind, from, projectId, itemId }: { saved: Delive
                     Add another row of goods
                   </Button>
                   <span className="text-sm text-slate-600">
+                    {pieces.length ? `Piece marks ${(piecesKg / 1000).toFixed(2)} MT · ` : ""}
                     Total {fmtNum(totals.qty)} {totals.unit}
                     {c.showPrices && totals.amount !== null ? ` · ${formatINR(totals.amount)}` : ""}
                   </span>
@@ -432,6 +456,15 @@ function ChallanEditor({ saved, kind, from, projectId, itemId }: { saved: Delive
           </div>
         </main>
 
+        {picking !== null && members ? (
+          <PiecePicker
+            members={members}
+            saved={record?.projectId === c.projectId ? record.groups.flatMap((g) => g.items) : []}
+            draft={pieces}
+            onAdd={(lines) => setC((x) => ({ ...x, groups: x.groups.map((g, i) => (i === picking ? { ...g, items: [...g.items, ...lines] } : g)) }))}
+            onClose={() => setPicking(null)}
+          />
+        ) : null}
         {showPreview ? (
           <aside className="hidden w-[44%] max-w-[760px] shrink-0 border-l border-slate-200 xl:block">
             <LivePreview challan={doc} />

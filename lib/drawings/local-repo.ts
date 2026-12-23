@@ -36,7 +36,7 @@ interface Actor {
 
 export interface LocalDrawingOptions {
   storage?: () => KeyValueStorage;
-  projects: Pick<LocalProjectRepository, "readAllProjects" | "readAllUpdates" | "readNotes" | "appendEvents" | "addNote">;
+  projects: Pick<LocalProjectRepository, "readAllProjects" | "readAllUpdates" | "readNotes" | "readSiteWorkPhotos" | "appendEvents" | "addNote">;
   settings: SettingsStore;
   notifications: NotificationStore;
   getActor: () => Promise<Actor | null>;
@@ -132,7 +132,8 @@ export class LocalDrawingRepository implements DrawingRepository {
 
   /* ---------- pins, photos and the building grid ---------- */
 
-  private site(p: Project): SiteContext {
+  /** Also used by the browser member store. */
+  site(p: Project): SiteContext {
     const today = todayIso(this.now());
     return {
       projectId: p.id,
@@ -184,6 +185,7 @@ export class LocalDrawingRepository implements DrawingRepository {
     const isPhoto = (f: { type: string }) => f.type.startsWith("image/");
     const tasks = new Map(p.stages.flatMap((s) => s.tasks.map((t) => [t.id, t.name] as const)));
     const photos: SitePhoto[] = [
+      ...this.o.projects.readSiteWorkPhotos(projectId).flatMap((e) => e.files.filter(isPhoto).map((photo) => ({ photo, text: e.text, by: e.by, day: day(photo.takenAt, e.at), stageKey: e.source?.stageKey ?? null, pin: null }))),
       ...this.o.projects.readNotes(projectId).flatMap((e) =>
         e.files.filter(isPhoto).map((photo) => ({
           photo, text: e.text, by: e.by, day: day(photo.takenAt, e.at), stageKey: e.source?.stageKey ?? null, pin: (e.pinId && byId.get(e.pinId)) || null,

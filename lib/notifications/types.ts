@@ -13,6 +13,7 @@ export type NotificationKind =
   | "document_uploaded"
   | "drawing_approved"
   | "snag"
+  | "delivery_problem"
   | "low_stock"
   | "tool_overdue";
 

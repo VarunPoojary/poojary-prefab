@@ -186,6 +186,9 @@ export function validateChallan(c: ChallanInput, today: string): string[] {
       if (l.kind === "extra" && !l.description.trim()) issues.push(`Enter the description of each extra line${n}.`);
       if (l.kind === "stock" && !(Number(l.qty) > 0)) issues.push(`Enter the quantity of each stock item${n}.`);
       if (l.kind === "extra" && l.qty !== null && !(l.qty > 0)) issues.push(`Quantities${n} must be above 0.`);
+      if (l.kind === "piece" && c.kind !== "delivery") issues.push("Piece marks go on a delivery challan, not on a returnable one.");
+      if (l.kind === "piece" && !l.memberId) issues.push(`Choose the piece mark${n}.`);
+      if (l.kind === "piece" && !(Number.isInteger(l.qty) && Number(l.qty) > 0)) issues.push(`Enter the number of pieces of ${l.description || "each piece mark"}${n}.`);
     }
   });
   return [...new Set(issues)];

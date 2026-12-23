@@ -254,7 +254,7 @@ export function ProjectFrame({ active, children }: { active: ProjectTab["key"]; 
         </div>
       ) : null}
 
-      <nav className="mb-5 grid grid-cols-4 border-b border-slate-200 sm:flex sm:gap-1" aria-label="Project sections">
+      <nav className="mb-5 grid grid-cols-3 border-b border-slate-200 sm:flex sm:gap-1" aria-label="Project sections">
         {PROJECT_TABS.map((t) => (
           <button
             key={t.key}

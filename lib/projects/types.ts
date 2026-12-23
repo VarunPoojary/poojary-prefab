@@ -245,7 +245,7 @@ export interface ProjectEvent {
   type: EventType;
   tag: string;
   text: string;
-  source: { kind: "task" | "stage" | "payment" | "variation" | "section" | "update" | "note" | "expense" | "snag" | "checklist" | "quality"; id: string; stageKey?: StageKey } | null;
+  source: { kind: "task" | "stage" | "payment" | "variation" | "section" | "update" | "note" | "expense" | "snag" | "checklist" | "quality" | "sitework"; id: string; stageKey?: StageKey } | null;
   mentions: string[];
   files: PhotoRef[];
   automatic: boolean;
@@ -374,6 +374,8 @@ export interface MyTask {
   stageKey: StageKey;
   task: Task;
   behind: boolean;
+  /** Worked out from the Site work records: takes no manual entries. */
+  auto: boolean;
 }
 
 /** Editable project information (section A + B fields). */

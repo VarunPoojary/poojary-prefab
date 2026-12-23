@@ -26,6 +26,7 @@
     "qrcode.react": "^4.2.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "read-excel-file": "^9.3.32",
     "zustand": "^5.1.0"
   },
   "devDependencies": {

@@ -3,7 +3,7 @@
  * To release a tab in a later phase, set `locked: false` and give it a screen.
  */
 export interface ProjectTab {
-  key: "details" | "drawings" | "photos" | "quality" | "progress" | "expenses" | "attendance" | "inventory";
+  key: "details" | "drawings" | "photos" | "site" | "quality" | "progress" | "expenses" | "attendance" | "inventory";
   label: string;
   locked: boolean;
 }
@@ -12,6 +12,7 @@ export const PROJECT_TABS: ProjectTab[] = [
   { key: "details", label: "Details", locked: false },
   { key: "drawings", label: "Drawings", locked: false },
   { key: "photos", label: "Photos", locked: false },
+  { key: "site", label: "Site work", locked: false },
   { key: "quality", label: "Quality", locked: false },
   { key: "progress", label: "Progress", locked: false },
   { key: "expenses", label: "Expenses", locked: false },

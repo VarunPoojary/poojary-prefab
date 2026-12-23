@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Banknote, Bell, BellRing, CalendarDays, ChartColumn, ClipboardCheck, FileCheck, FileUp, Layers, MessageSquare, PackageMinus, Receipt, ReceiptText, TriangleAlert, Wallet, Wrench } from "lucide-react";
+import { AlertTriangle, Banknote, Bell, BellRing, CalendarDays, ChartColumn, ClipboardCheck, FileCheck, FileUp, Layers, MessageSquare, PackageMinus, PackageX, Receipt, ReceiptText, TriangleAlert, Wallet, Wrench } from "lucide-react";
 import { Icon, type LucideIcon } from "@/components/ui/icons";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useNotifications } from "@/lib/crm/hooks";
@@ -26,6 +26,7 @@ const ICONS: Record<NotificationKind, LucideIcon> = {
   document_uploaded: FileUp,
   drawing_approved: FileCheck,
   snag: TriangleAlert,
+  delivery_problem: PackageX,
   low_stock: PackageMinus,
   tool_overdue: Wrench,
 };

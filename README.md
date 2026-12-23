@@ -328,6 +328,27 @@ admins and roles with the Payroll page (needs `20261128000000_custom_roles.sql`)
   **Building grid**: length and width (from the building size in B. Details) with bay and end wall column spacings, equal
   (`7.5`) or in order (`1@6, 6@7.5, 1@6`). Frames are numbered along the length and rows lettered across the width, without I and
   O. Set by the same people as the scale. Code: `components/site/`.
+- **Site work tab** – every piece from the factory to the erected building. Changes only while the project is active or on hold.
+  - **Members** – the register of piece marks: type, section, length, pieces, weight, dispatch lot. *Import list* reads Excel
+    (.xlsx) or CSV: the app guesses the columns, and shows the total weight and the rows it leaves out before anything is saved.
+    Importing a newer list updates marks with the same name and keeps the others; a type or lot set in the app is not lost.
+    A quantity can't go below what was already sent. Up to 5,000 marks. Changed by site engineers, the design team, the project
+    manager and Admin.
+  - **Deliveries** – delivery challans that carry piece marks (*Add piece marks* in the challan editor). These lines do not touch
+    the inventory stock, and a challan can't send more pieces than the register has. The site confirms each challan:
+    received, short, damaged (too damaged to use), remarks and photos. For short or damaged pieces a *Replacement* can be sent. It
+    is not counted as dispatched a second time. A challan that was received keeps its piece marks, and can't be deleted, until its receipt is deleted.
+  - **Erection** – pieces erected per day, by mark. Only pieces that were received and are usable.
+  - **Sheeting** – how much of each bay is done, on the roof and on the walls (the two end walls count by their width). Needs the building grid.
+  - **Automatic progress** – **off until the project manager or an Admin switches it on for the project**, after a preview of old and new
+    percentages. The chosen tasks are then worked out: *Material dispatched*, *Trucks dispatched* (vehicles per day on all
+    delivery challans of the project), *Material received*, *Columns*, *Rafters*, *Purlins / girts*, *Bracing*, *Roof sheeting*
+    and *Wall cladding*. They take no updates by hand, and all but trucks and sheeting get their total from the register. Work is placed on the day it was done, so
+    the S-curve stays right; a task that already had updates keeps them and continues from the day of switching on. If two people save the project at the same moment, the tab can say
+    *Progress no longer matches these records*; *Update progress* puts that right. Switching off keeps the
+    worked-out figures and totals; the earlier ones do not come back.
+  - Everyone on the team adds receipts, erection and sheeting. Receipts and erection entries are deleted by who added them, site engineers, the project manager
+    and Admin. Code: `lib/members/` (rules, import, storage), `components/sitework/`, `components/challans/PiecePicker.tsx`.
 - **Quality tab** – for the project's team and Admin; changes only while the project is active or on hold.
   - **Snags** – what is wrong, photos, place, priority, a team member or external party to fix it, and a due date. Raise one
     here, on a drawing, at an existing pin, or from a *Not OK* checklist answer. Status: open, in progress, closed. Anyone on
@@ -577,6 +598,7 @@ related page.
 | ⚠️ | Snag given to you | The team member it is given to |
 | ⚠️ | Snag closed or opened again | Who raised it and the team member it is given to, except who did it |
 | ⚠️ | Snag overdue (once per due date) | The team member it is given to; for an external party or nobody, who raised it and the project manager |
+| 📦 | A challan arrived at site short or damaged | Admins and the project manager, except who confirmed it |
 | 📦 | Low stock: an entry took a material below its minimum (once per drop) | Admins and roles with Inventory |
 | 🔧 | Tools past their return date, or still at a completed / cancelled project's site | Admins, roles with Inventory, and the project manager |
 | – | Enquiry needs follow-up (separate *Enquiry follow-ups* list in the bell) | Assignee (or creator) |
@@ -867,6 +889,20 @@ in as, the steps and the expected result (✅). To switch user: avatar → **Log
 | EQ5 | Admin | Raise a High snag → Quality → Handover → switch the gate on | Progress tab shows *Blocked by the quality gate*; an update on a Handover task is refused; Overview and Site dashboard show it |
 | EQ6 | Admin | *Allow handover anyway* with a reason, then raise another High snag | Allowed at first; blocked again by the new snag only |
 
+#### Site work
+
+Needs a member list in Excel or CSV with piece mark, length, quantity and weight.
+
+| # | As | Steps | ✅ Expected |
+|---|---|---|---|
+| ES1 | Admin | A project → Site work → **Import list**, choose the file | Columns filled in; the total weight equals the list's; rows that can't be used are named with the reason |
+| ES2 | Admin | Delivery challans → New → the project → **Add piece marks**, 4 columns → Save | *No stock items* in the list; Inventory unchanged; Deliveries shows it *On the way*; the PDF lists the marks |
+| ES3 | Site engineer | Deliveries → **Confirm receipt**: 1 short, 1 damaged, a photo | *Short or damaged*; the project manager gets 🔔; the photo is in Photos |
+| ES4 | Admin | New challan → Add piece marks | The mark is offered as *Replacement*, 2 left |
+| ES5 | Site engineer | Erection → **Add erected pieces** → more than arrived | Refused, with the number at site |
+| ES6 | Admin | Site work → **Preview and switch on** | Old and new % per task, stage and project; after *Switch on* these tasks show *Automatic* in Progress and have no *Update* button |
+| ES7 | Site engineer | Sheeting → 50% → tap two bays → **Save sheeting** | The map fills; Roof sheeting changes in Progress |
+
 ### F. Attendance
 
 | # | As | Steps | ✅ Expected |
@@ -1085,6 +1121,7 @@ implementation kept for reference.
 | Expenses | `lib/expenses/index.ts` | `local-repo.ts`, `seed.ts` | `api-repo.ts` | `lib/expenses/rules.ts` |
 | Payroll | `lib/payroll/index.ts` | `local-repo.ts` | `api-repo.ts` | `lib/payroll/calc.ts`, `lib/paise.ts` |
 | Quality | `lib/quality/index.ts` | `local-repo.ts` | – | `lib/quality/rules.ts` |
+| Members and site work | `lib/members/index.ts` | `local-repo.ts` | – | `lib/members/rules.ts`, `lib/members/import.ts` |
 | Settings | `lib/settings/index.ts` | `local-repo.ts`, `store.ts` | – | – |
 | Notifications | `lib/notifications/index.ts` | `store.ts` | (server creates them) | – |
 | Files | `lib/files/index.ts` | `indexeddb-store.ts` | `api-store.ts` | `image.ts`, `exif.ts` |
@@ -1160,6 +1197,7 @@ Suggested tables: `quotations`, `clients`, `client_contacts`, `enquiries`, `enqu
 | What the Factory dashboard role may change on a project | `factoryOnly`, `setFactoryTask` in `lib/projects/local-repo.ts` |
 | Inventory categories, units and reasons (defaults) | `DEFAULT_LISTS` in `lib/projects/config.ts` (edit in Settings → Lists) |
 | Snag, checklist and quality gate rules; default checklists | `lib/quality/rules.ts`, `lib/quality/local-repo.ts`, `lib/quality/templates.ts` (edit in Settings → Checklists) |
+| Member import (headings it knows), piece counts, automatic progress | `lib/members/import.ts`, `lib/members/rules.ts` |
 | Project / employee tabs | `lib/projects/tabs.ts`, `lib/employees/tabs.ts` |
 | Attendance statuses, edit window (7 days), reminder times, photo distance | `lib/attendance/config.ts` |
 | Attendance photo date check (rule and labels) | `photoDateCheck`, `photoCheckLabel` in `lib/attendance/rules.ts` |

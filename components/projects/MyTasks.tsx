@@ -8,6 +8,7 @@ import { EmptyState, LoadingRows, PageContainer, PageHeader } from "@/components
 import { Button } from "@/components/ui/fields";
 import { formatDate } from "@/lib/format";
 import { stageMeta } from "@/lib/projects/config";
+import { siteWorkHref } from "@/lib/members/rules";
 import { useMyTasks } from "@/lib/projects/hooks";
 import { taskPct, todayIso } from "@/lib/projects/rules";
 import { DueText, PriorityBadge, snagHref } from "@/components/quality/bits";
@@ -81,9 +82,15 @@ export function MyTasks() {
                             ) : null}
                           </span>
                         </Link>
-                        <Button variant="primary" onClick={() => setUpdating(t)}>
-                          <Icon icon={Plus} size={14} className="inline-block align-[-2px]" /> Update
-                        </Button>
+                        {t.auto ? (
+                          <Link href={siteWorkHref(t.projectId, t.task.templateKey)} className="inline-flex h-10 items-center rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-800 hover:bg-slate-50">
+                            Site work
+                          </Link>
+                        ) : (
+                          <Button variant="primary" onClick={() => setUpdating(t)}>
+                            <Icon icon={Plus} size={14} className="inline-block align-[-2px]" /> Update
+                          </Button>
+                        )}
                       </div>
                       {pct !== null ? (
                         <div className="mt-2 flex items-center gap-2">
