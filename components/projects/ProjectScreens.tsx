@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { ProjectDetails } from "./ProjectDetails";
 import { ProjectFrame } from "./ProjectFrame";
 import { ProjectProgress } from "./Progress";
+import { ProjectDrawings } from "@/components/drawings/ProjectDrawings";
 import { ProjectAttendance } from "@/components/attendance/ProjectAttendance";
 import { ProjectInventory } from "@/components/inventory/ProjectInventory";
 import { ProjectExpenses } from "@/components/expenses/ProjectExpenses";
@@ -33,6 +34,10 @@ function useHashScroll() {
 export function ProjectDetailsTab() {
   useHashScroll();
   return <ProjectFrame active="details">{(p) => <ProjectDetails p={p} />}</ProjectFrame>;
+}
+
+export function ProjectDrawingsTab() {
+  return <ProjectFrame active="drawings">{(p) => <ProjectDrawings p={p} />}</ProjectFrame>;
 }
 
 export function ProjectAttendanceTab() {

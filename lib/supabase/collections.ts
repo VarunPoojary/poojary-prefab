@@ -37,6 +37,8 @@ export const COLLECTIONS: Record<string, CollectionKind> = {
   "pppl.inventory-counters.v1": { kind: "value" },
   "pppl.challans.v1": { kind: "rows", idField: "id" },
   "pppl.challan-counters.v1": { kind: "value" },
+  "pppl.drawings.v1": { kind: "rows", idField: "id" },
+  "pppl.drawing-sheets.v1": { kind: "rows", idField: "id" },
   "pppl.vendors.v1": { kind: "rows", idField: "id" },
   "pppl.vendor-counter.v1": { kind: "value" },
   "pppl.settings.v1": { kind: "value" },

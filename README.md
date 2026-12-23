@@ -286,7 +286,7 @@ admins and roles with the Payroll page (needs `20261128000000_custom_roles.sql`)
     *Upload* (or *+ Add* on a group) takes several files at once – PDF, photos (JPG, PNG, WebP, HEIC) and CAD drawings
     (DWG, DXF), 50 MB each after compression (see [Files](#11-files); tick *Keep original quality* to upload a
     drawing exactly as is) – with drag-and-drop on desktop, a status per file (failed files can be tried again without
-    sending the others twice), an optional revision (the next one is suggested: R2 → R3, A → B) and *Replaces*
+    sending the others twice), an optional revision (the next one is suggested: R2 → R3, A → B; a new drawing starts at R0) and *Replaces*
     (suggested when the name matches): the older file stays, greyed, under "older versions". Admin, the project
     manager and site engineers on the team, and roles with the **Design** page can upload while the project is active
     or on hold; only Admin removes. Each upload adds a timeline entry, and the project manager and site engineers get
@@ -295,6 +295,19 @@ admins and roles with the Payroll page (needs `20261128000000_custom_roles.sql`)
     as *Client documents*.
   - F. **Timeline** – every automatic entry plus notes with tags, photos / files and @mentions; filter by type, tag,
     person and dates; click an entry to jump to its task, payment or expense.
+- **Drawings tab** – every document of a type ticked *Drawing* in Settings → Lists → *Document types* (at first
+  Approved drawings, Shop drawings, Anchor bolt plan), with its revisions. **Build from** = the newest *approved*
+  revision; a newer upload only shows a warning until Admin or the project manager approves it (for fabrication or for
+  erection). Approving adds a timeline entry and notifies the project manager, site engineers and the uploader. Drawings
+  uploaded before this start as *Approval not recorded*.
+  - **Viewer** (`/projects/:id/drawings/:document`) – full screen; drag, pinch or mouse wheel, arrow keys, + / – / 0;
+    sheet list with small pictures, sheet numbers read from the title block (editable, and kept for the next revision),
+    revision picker. PDFs and photos (JPG, PNG, WebP) open; DWG / DXF are download-only. The first opening reads the
+    sheets once on that device and saves them for everyone.
+  - Team members and Admin can open drawings, roles with the **Design** page those of active and on-hold projects. Site
+    engineers and the design team can name sheets but not approve.
+  - Code: `lib/drawings/` (rules, storage), `components/drawings/` (screens). PDF.js loads its fonts and decoders from
+    `public/pdfjs`, copied by `scripts/copy-pdfjs.mjs` after `npm install` and before a build.
 - **Progress tab** – 6 stage cards (weights 10 / 40 / 10 / 30 / 5 / 5, admin-editable, total 100; *Not applicable*
   rescales the others); planned stage dates (*Suggest dates*); tasks (Quantity with unit + total, or Percent); phone
   friendly **+ Update** (backdating allowed, no future dates, never above the total, negative corrections admin-only
@@ -365,7 +378,7 @@ shown. Rows are built in `lib/dashboards/design.ts` (pure, unit-tested); the scr
 - **Project panel** (beside the list on desktop, full screen on a phone): the project's documents grouped by type,
   older versions folded away, *Upload* and *+ Add* per type. *Open project* shows only for people who can open it.
 - **Upload:** choose the document type (all active types from Settings → Lists except *Quotation*), drop or choose
-  several files, check the revision (R0 for a type with no documents yet, otherwise the next one), and optionally
+  several files, check the revision (R0 for a new drawing or a type with no documents yet, otherwise the next one), and optionally
   pick the version it replaces (one file at a time). The files land in the project's E. Documents, exactly as if
   uploaded there.
 
@@ -524,6 +537,7 @@ related page.
 | 📊 | Work stage spend reached 80 % / 100 % of budget | Admins |
 | 💰 | Last month's salaries not fully paid (from the 3rd) | Admins, Accountant |
 | 📤 | Documents uploaded to a project (one per batch: type, revision, number of files, who) | Project manager and site engineers on the team, except the uploader |
+| 📐 | Drawing approved, or its approval withdrawn | Project manager, site engineers on the team and the uploader, except who did it |
 | 📦 | Low stock: an entry took a material below its minimum (once per drop) | Admins and roles with Inventory |
 | 🔧 | Tools past their return date, or still at a completed / cancelled project's site | Admins, roles with Inventory, and the project manager |
 | – | Enquiry needs follow-up (separate *Enquiry follow-ups* list in the bell) | Assignee (or creator) |
@@ -553,7 +567,9 @@ file id.
   - PDFs without big photos (AutoCAD exports, typed bills, quotations) come out unchanged, and so do encrypted or broken
     PDFs.
 - **Other files** (DWG, DXF, Excel, Word, CSV) are stored as they are.
-- **Keep original quality** (project documents, enquiry attachments) stores the file exactly as picked.
+- **Keep original quality** (project documents, enquiry attachments) stores the file exactly as picked. It is on by
+  default for drawing types: at 2000 px an A1 scan is only about 60 dpi, too coarse to read dimensions. iPhone photos are
+  still converted unless you tick it yourself.
 - When a photo was taken is read from the original before compressing (JPEG, WebP, PNG, HEIC) and kept with the photo.
 - Each upload shows the saving ("11.6 MB → 3.6 MB"); photos keep their original size, shown in the large view.
 
@@ -934,8 +950,8 @@ in as, the steps and the expected result (✅). To switch user: avatar → **Log
 | K25 | Admin | Settings → Targets: orders ₹80,00,000, steel 100 MT → back to Overview | Target bars on *Orders booked* and *Steel finished*; for the financial year the targets are × 12 |
 | K26 | Admin | Overview → *Print report* | A4 preview with the company name and month on top, no buttons or menu, sections on their own pages |
 | K27 | Admin, then Priya | Settings → Roles → add "General manager" with only *Company overview* → give it to Priya → sign in as Priya | Lands on the Overview; no ₹ anywhere, no Money or Payroll blocks; attention items she can't open aren't links |
-| K28 | Admin | Nagpur → E. Documents → *Upload* → a 12 MB phone photo and a 15 MB scanned PDF | Status shows "Compressing…" / "Compressing page 1 of 2…", then "12 MB → … " for each; both stored and open normally |
-| K29 | Admin | Upload a typed PDF (e.g. a downloaded quotation); then tick *Keep original quality* and upload a photo | Both stored with exactly their original size |
+| K28 | Admin | Nagpur → E. Documents → *Upload* → type *Contract* → a 12 MB phone photo and a 15 MB scanned PDF | Status shows "Compressing…" / "Compressing page 1 of 2…", then "12 MB → … " for each; both stored and open normally |
+| K29 | Admin | Upload a typed PDF (e.g. a downloaded quotation); then tick *Keep original quality* (already on for drawing types) and upload a photo | Both stored with exactly their original size |
 | K29a | Admin | Upload a PDF report with photos (e.g. a site report exported from Word with phone photos) | "Compressing image 1 of n…", then a smaller size; the PDF opens with the same pages, its text can still be selected / searched and the photos look the same at normal zoom |
 | K30 | Admin | Employees → Vaishali → Documents → upload a 12 MB photo of an ID | Accepted ("Compressed 12 MB → …"); before, it was refused for being over 10 MB |
 | K31 | Admin (Chrome / Android) | Upload an iPhone `.HEIC` photo to progress photos | Converted to JPEG (thumbnail shows); the HEIC decoder is downloaded only at that moment |

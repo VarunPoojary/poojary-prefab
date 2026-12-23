@@ -10,6 +10,8 @@ const eslintConfig = defineConfig([
     // Default ignores of eslint-config-next:
     ".next/**",
     ".next-build/**",
+    ".next-unslop/**",
+    "public/pdfjs/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

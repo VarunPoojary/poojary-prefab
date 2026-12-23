@@ -27,7 +27,7 @@ export function normaliseList(items: ListItem[]): ListItem[] {
     let value = i.value || slug(label);
     while (seen.has(value)) value = `${value}_2`;
     seen.add(value);
-    return { value, label, ...(i.archived ? { archived: true } : {}), ...(i.required ? { required: true } : {}) };
+    return { value, label, ...(i.archived ? { archived: true } : {}), ...(i.required ? { required: true } : {}), ...(i.drawing === undefined ? {} : { drawing: i.drawing }) };
   });
 }
 

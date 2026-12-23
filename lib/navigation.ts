@@ -76,10 +76,11 @@ export function canAccess(user: Pick<User, "role"> | null, item: Pick<NavItem, "
   return roleHasPage(user.role, item.key as PageKey) || (!!item.supervisors && !!ctx.supervisor) || !!item.alsoPages?.some((p) => roleHasPage(user.role, p));
 }
 
-/** Pages outside the menu rules: a role with Payroll may open an employee's Payroll tab. */
+/** Pages outside the menu rules: a role with Payroll may open an employee's Payroll tab, one with Design may open a drawing. */
 export function canAccessPath(user: Pick<User, "role"> | null, pathname: string, ctx: AccessContext = {}): boolean {
   if (!user) return false;
   if (user.role !== ADMIN_ROLE && roleHasPage(user.role, "payroll") && /^\/employees\/[^/]+\/payroll\/?$/.test(pathname)) return true;
+  if (user.role !== ADMIN_ROLE && roleHasPage(user.role, "design") && /^\/projects\/[^/]+\/drawings\/[^/]+\/?$/.test(pathname)) return true;
   const item = activeNavItem(pathname);
   return !item || canAccess(user, item, ctx);
 }

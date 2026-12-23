@@ -1,4 +1,5 @@
 import { DEFAULT_LISTS, DEFAULT_TEMPLATES, type ListKey } from "@/lib/projects/config";
+import type { ListItem } from "@/lib/projects/types";
 import { appStorage, type KeyValueStorage } from "@/lib/storage";
 import { DEFAULT_REMINDER_TIME } from "@/lib/attendance/config";
 import { normaliseRoles } from "@/lib/auth/roles";
@@ -17,6 +18,10 @@ export const defaultSettings = (): AppSettings => ({
   updatedAt: new Date(0).toISOString(),
 });
 
+/** Document types saved before the Drawing tick existed get the default for the types that came with the app. */
+const withDrawingTicks = (types: ListItem[]): ListItem[] =>
+  types.map((t) => (t.drawing === undefined && DEFAULT_LISTS.documentTypes.some((d) => d.value === t.value && d.drawing) ? { ...t, drawing: true } : t));
+
 /** Raw access to the settings in browser storage; shared by the settings and project repositories. */
 export class SettingsStore {
   constructor(private readonly storage: () => KeyValueStorage = appStorage) {}
@@ -27,10 +32,11 @@ export class SettingsStore {
     if (!raw) return d;
     try {
       const s = JSON.parse(raw) as Partial<AppSettings>;
+      const lists = { ...d.lists, ...s.lists } as Record<ListKey, ListItem[]>;
       // Lists added in later versions get their defaults.
       return {
         templates: { ...d.templates, ...s.templates },
-        lists: { ...d.lists, ...s.lists } as Record<ListKey, AppSettings["lists"][ListKey]>,
+        lists: { ...lists, documentTypes: withDrawingTicks(lists.documentTypes) },
         attendance: { ...d.attendance, ...s.attendance, supervisors: { ...d.attendance.supervisors, ...s.attendance?.supervisors } },
         payroll: { ...d.payroll, ...s.payroll },
         targets: { ...d.targets, ...s.targets },

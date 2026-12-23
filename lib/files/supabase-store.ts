@@ -55,6 +55,11 @@ export class SupabaseFileStore implements FileStore {
     return { meta, blob: meta.type && blob.type !== meta.type ? new Blob([blob], { type: meta.type }) : blob };
   }
 
+  async signedUrl(id: string) {
+    const { data, error } = await this.db().storage.from(FILES_BUCKET).createSignedUrl(id, 60 * 60);
+    return error ? null : data.signedUrl;
+  }
+
   async remove(id: string) {
     await this.db().storage.from(FILES_BUCKET).remove([id]);
     await this.db().from(FILE_META_TABLE).delete().eq("id", id);

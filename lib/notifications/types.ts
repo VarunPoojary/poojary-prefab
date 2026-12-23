@@ -11,6 +11,7 @@ export type NotificationKind =
   | "budget_alert"
   | "payroll_due"
   | "document_uploaded"
+  | "drawing_approved"
   | "low_stock"
   | "tool_overdue";
 

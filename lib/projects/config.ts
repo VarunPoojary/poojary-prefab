@@ -121,9 +121,9 @@ export const DEFAULT_LISTS = {
   documentTypes: [
     { value: "po", label: "PO / LOI", required: true },
     { value: "quotation", label: "Quotation" },
-    { value: "drawings", label: "Approved drawings", required: true },
-    { value: "shop_drawings", label: "Shop drawings" },
-    { value: "anchor_plan", label: "Anchor bolt plan", required: true },
+    { value: "drawings", label: "Approved drawings", required: true, drawing: true },
+    { value: "shop_drawings", label: "Shop drawings", drawing: true },
+    { value: "anchor_plan", label: "Anchor bolt plan", required: true, drawing: true },
     { value: "client_docs", label: "Client documents" },
     { value: "contract", label: "Contract" },
     { value: "handover", label: "Handover certificate" },
@@ -173,7 +173,7 @@ export const PROJECT_DOC_EXTENSIONS = ["pdf", "jpg", "jpeg", "png", "webp", "hei
 export type ListKey = keyof typeof DEFAULT_LISTS;
 
 export const LIST_LABELS: Record<ListKey, { title: string; hint: string }> = {
-  documentTypes: { title: "Document types", hint: "Groups of project documents, in this order. Tick Required for documents every project must have." },
+  documentTypes: { title: "Document types", hint: "Groups of project documents, in this order. Tick Required for documents every project must have, and Drawing for types shown on the Drawings tab." },
   delayReasons: { title: "Delay reasons", hint: "Asked when a task or stage slips past its planned date." },
   projectRoles: { title: "Project roles", hint: "Roles of internal team members on a project." },
   partyTypes: { title: "External party types", hint: "Consultants, contractors and suppliers on a project." },

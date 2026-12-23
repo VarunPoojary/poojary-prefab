@@ -11,6 +11,7 @@ import { expenseRepo } from "@/lib/expenses";
 import { inventoryRepo } from "@/lib/inventory";
 import { vendorRepo } from "@/lib/vendors";
 import { payrollRepo } from "@/lib/payroll";
+import { drawingRepo } from "@/lib/drawings";
 import { projectRepo } from "@/lib/projects";
 import { settingsRepo } from "@/lib/settings";
 import { cloudEnabled, cloudStorage } from "@/lib/supabase";
@@ -127,6 +128,7 @@ export function useResetDemoData() {
       notificationStore.reset();
       await fileStore.clear?.();
       await projectRepo.resetDemoData?.();
+      await drawingRepo.resetDemoData?.();
       await attendanceRepo.resetDemoData?.();
       await expenseRepo.resetDemoData?.();
       await payrollRepo.resetDemoData?.();

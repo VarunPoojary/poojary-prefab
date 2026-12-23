@@ -135,6 +135,19 @@ function ListEditor({ listKey, initial }: { listKey: ListKey; initial: ListItem[
                 Required
               </label>
             ) : null}
+            {isDocTypes && it.value !== QUOTATION_DOC_TYPE ? (
+              <label className="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 text-xs text-slate-600 hover:bg-slate-100" title="Show these files on the project's Drawings tab, with revisions and approval">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-red-700"
+                  aria-label={`${it.label || "New type"} drawing`}
+                  checked={!!it.drawing}
+                  disabled={it.archived}
+                  onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, drawing: e.target.checked } : x)))}
+                />
+                Drawing
+              </label>
+            ) : null}
             <button type="button" aria-label="Move up" disabled={i === 0} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 disabled:opacity-30" onClick={() => setRows(move(rows, i, -1))}>
               <Icon icon={ArrowUp} size={16} />
             </button>

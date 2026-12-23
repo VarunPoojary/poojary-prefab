@@ -1,4 +1,4 @@
-import { loadPdfJs } from "@/lib/pdf/pdfjs";
+import { loadPdfJs, PDF_ASSETS } from "@/lib/pdf/pdfjs";
 import { PDF_MAX_PAGES, PDF_MIN_BYTES, PDF_PAGE_PX, PDF_QUALITY } from "./config";
 import { isScannedPage, keepCompressed } from "./compress-rules";
 import { buildImagePdf, type ImagePage } from "./pdf-writer";
@@ -11,7 +11,7 @@ import { buildImagePdf, type ImagePage } from "./pdf-writer";
 export async function compressScannedPdf(file: Blob, onProgress?: (page: number, pages: number) => void): Promise<Blob | null> {
   if (file.size < PDF_MIN_BYTES || typeof document === "undefined") return null;
   const pdfjs = await loadPdfJs();
-  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+  const task = pdfjs.getDocument({ ...PDF_ASSETS, data: new Uint8Array(await file.arrayBuffer()) });
   try {
     const doc = await task.promise;
     if (doc.numPages > PDF_MAX_PAGES) return null;

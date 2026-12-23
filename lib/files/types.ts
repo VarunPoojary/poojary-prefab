@@ -15,6 +15,8 @@ export interface FileStore {
   readonly label: string;
   put(blob: Blob, name: string, opts?: { id?: string }): Promise<StoredFileMeta>;
   get(id: string): Promise<{ meta: StoredFileMeta; blob: Blob } | null>;
+  /** Address the browser can read parts of the file from, valid for about an hour. Left out: read the whole file with get(). */
+  signedUrl?(id: string): Promise<string | null>;
   remove(id: string): Promise<void>;
   clear?(): Promise<void>;
 }

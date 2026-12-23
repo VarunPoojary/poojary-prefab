@@ -17,6 +17,8 @@ export interface ListItem {
   archived?: boolean;
   /** Document types only: every project should have one. */
   required?: boolean;
+  /** Document types only: files are drawings, shown on the Drawings tab with revisions and approval. */
+  drawing?: boolean;
 }
 
 export interface TemplateTask {

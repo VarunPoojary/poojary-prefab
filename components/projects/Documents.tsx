@@ -9,9 +9,12 @@ import { useToast } from "@/components/Providers";
 import { Button, Card, Select, TextField } from "@/components/ui/fields";
 import { Icon, type LucideIcon } from "@/components/ui/icons";
 import { Modal } from "@/components/ui/overlays";
+import { ApprovalNote } from "@/components/drawings/bits";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { roleHasPage } from "@/lib/auth/roles";
 import { quotationRepo } from "@/lib/data";
+import { useDrawings } from "@/lib/drawings/hooks";
+import { isDrawingType, statusByDocument } from "@/lib/drawings/rules";
 import { fileStore, savedLabel, uploadFile } from "@/lib/files";
 import { MAX_RAW_BYTES } from "@/lib/files/config";
 import { formatBytes, formatDate } from "@/lib/format";
@@ -66,27 +69,34 @@ const PARALLEL = 3;
 /**
  * Add one or more documents of one type. Files are stored first (several at a time), then added to the project in one
  * change, so the team gets one notice. Files that fail stay listed for another try; stored ones are not sent again.
+ * `newVersionOf`: document id the file replaces, unless the user picks another.
  * `suggestFirst`: offer R0 when the type has no document yet (the Design screen, where most uploads are drawings).
  */
-export function UploadDialog({ p, types, initialType, onClose, suggestFirst = false }: { p: Project; types: ListItem[]; initialType: string; onClose: () => void; suggestFirst?: boolean }) {
+export function UploadDialog({ p, types, initialType, onClose, suggestFirst = false, newVersionOf = "" }: { p: Project; types: ListItem[]; initialType: string; onClose: () => void; suggestFirst?: boolean; newVersionOf?: string }) {
   const toast = useToast();
   const add = useProjectMutation((items: { doc: NewProjectDocument; replaces?: string }[]) => projectRepo.addDocuments(p.id, items));
   const [slot, setSlot] = useState(initialType);
   const [chosen, setChosen] = useState<Chosen[]>([]);
   const [revision, setRevision] = useState<string | null>(null);
-  const [replaces, setReplaces] = useState("");
+  const [replaces, setReplaces] = useState(newVersionOf);
   const [issues, setIssues] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
-  const [keepOriginal, setKeepOriginal] = useState(false);
+  // Drawings keep their quality unless the user says otherwise: shrinking an A1 scan makes its dimensions unreadable.
+  const [keepChoice, setKeepChoice] = useState<boolean | null>(null);
+  const isDrawing = isDrawingType(types, slot);
+  const keepOriginal = keepChoice ?? isDrawing;
+  // iPhone photos are converted even then, because most browsers can't show them.
+  const keepFile = (f: File) => keepOriginal && !(keepChoice === null && ["heic", "heif"].includes(extOf(f.name)));
   const input = useRef<HTMLInputElement>(null);
 
   const current = p.documents.filter((d) => d.slot === slot && !d.supersededBy && d.kind !== "quotation").sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
   const single = chosen.length === 1;
-  const replacing = single && replaces ? current.find((d) => d.id === replaces) : undefined;
+  const replacing = chosen.length <= 1 && replaces ? current.find((d) => d.id === replaces) : undefined;
   // The next revision after the document being replaced, or the latest of this type. The user's own entry wins.
-  const base = replacing ?? current[0];
-  const suggested = base ? (base.revision ? nextRevision(base.revision) : "") : suggestFirst ? nextRevision("") : "";
+  // Each drawing has its own revisions, so a new drawing starts at R0 whatever the others are at.
+  const base = replacing ?? (isDrawing ? undefined : current[0]);
+  const suggested = base ? (base.revision ? nextRevision(base.revision) : "") : suggestFirst || isDrawing ? nextRevision("") : "";
   const rev = revision ?? suggested;
 
   const pick = (list: File[]) => {
@@ -103,7 +113,7 @@ export function UploadDialog({ p, types, initialType, onClose, suggestFirst = fa
     setChosen(next);
     // A single file with the same name as a current document of this type is most likely its new version.
     const same = next.length === 1 ? current.find((d) => baseName(d.name) === baseName(next[0].file.name)) : undefined;
-    setReplaces(same?.id ?? "");
+    setReplaces(same?.id ?? (next.length === 1 && slot === initialType ? newVersionOf : ""));
   };
 
   const patch = (key: string, v: Partial<Chosen>) => setChosen((list) => list.map((c) => (c.key === key ? { ...c, ...v } : c)));
@@ -118,9 +128,9 @@ export function UploadDialog({ p, types, initialType, onClose, suggestFirst = fa
     const worker = async () => {
       for (let c = queue.shift(); c; c = queue.shift()) {
         const key = c.key;
-        patch(key, { status: "uploading", progress: keepOriginal ? "Uploading…" : "Compressing…", error: undefined });
+        patch(key, { status: "uploading", progress: keepFile(c.file) ? "Uploading…" : "Compressing…", error: undefined });
         try {
-          const m = await uploadFile(c.file, { maxBytes: MAX_PROJECT_DOC_BYTES, profile: "document", keepOriginal, onProgress: (progress) => patch(key, { progress }) });
+          const m = await uploadFile(c.file, { maxBytes: MAX_PROJECT_DOC_BYTES, profile: "document", keepOriginal: keepFile(c.file), onProgress: (progress) => patch(key, { progress }) });
           const meta = { id: m.id, name: m.name, type: m.type, size: m.size, originalSize: m.originalSize };
           stored.set(c.key, meta);
           patch(c.key, { status: "stored", meta });
@@ -209,10 +219,12 @@ export function UploadDialog({ p, types, initialType, onClose, suggestFirst = fa
           <p className="mt-1 text-xs text-slate-500">PDF, photos (JPG, PNG, WebP, HEIC) or CAD drawings (DWG, DXF), up to {MAX_MB} MB each after compression</p>
         </div>
         <label className="flex items-start gap-2 text-sm text-slate-700">
-          <input type="checkbox" checked={keepOriginal} disabled={busy} onChange={(e) => setKeepOriginal(e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300" data-testid="keep-original" />
+          <input type="checkbox" checked={keepOriginal} disabled={busy} onChange={(e) => setKeepChoice(e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300" data-testid="keep-original" />
           <span>
             Keep original quality
-            <span className="block text-xs text-slate-500">Upload exactly as is – for drawings that must stay sharp. Otherwise photos and scanned PDFs are made smaller on this device; drawings and typed PDFs are never changed.</span>
+            <span className="block text-xs text-slate-500">{isDrawing
+                ? `On for drawings, so small dimensions stay readable. Untick only when a scan is larger than ${MAX_MB} MB.`
+                : "Upload exactly as is. Otherwise photos and scanned PDFs are made smaller on this device; drawings and typed PDFs are never changed."}</span>
           </span>
         </label>
         {chosen.length ? (
@@ -310,11 +322,16 @@ function QuotationRow({ d }: { d: ProjectDocument }) {
   );
 }
 
-function DocRow({ d, p, isAdmin, older }: { d: ProjectDocument; p: Project; isAdmin: boolean; older?: boolean }) {
+type DrawingStatuses = ReturnType<typeof statusByDocument>;
+
+function DocRow({ d, p, isAdmin, older, statuses }: { d: ProjectDocument; p: Project; isAdmin: boolean; older?: boolean; statuses: DrawingStatuses }) {
   const userName = useUserName();
   const remove = useProjectMutation((docId: string) => projectRepo.removeDocument(p.id, docId));
+  const drawing = statuses.get(d.id);
+  // The version to build from is never faded, also when a newer file was uploaded.
+  const faded = older && drawing?.current?.docId !== d.id;
   return (
-    <li className={`flex flex-wrap items-start justify-between gap-2 py-2.5 ${older ? "opacity-60" : ""}`} data-testid="doc-row">
+    <li className={`flex flex-wrap items-start justify-between gap-2 py-2.5 ${faded ? "opacity-60" : ""}`} data-testid="doc-row">
       {d.kind === "quotation" ? (
         <QuotationRow d={d} />
       ) : (
@@ -328,6 +345,7 @@ function DocRow({ d, p, isAdmin, older }: { d: ProjectDocument; p: Project; isAd
           <span className="block text-xs text-slate-500">
             {formatBytes(d.size)} · {formatDate(d.uploadedAt.slice(0, 10))} · {d.source === "enquiry" ? "from the enquiry" : userName(d.uploadedBy)}
           </span>
+          {drawing ? <ApprovalNote projectId={p.id} {...drawing} /> : null}
         </span>
       )}
       {isAdmin ? (
@@ -352,7 +370,7 @@ function DocRow({ d, p, isAdmin, older }: { d: ProjectDocument; p: Project; isAd
   );
 }
 
-function Group({ label, docs, p, isAdmin, canUpload, required, onAdd }: { label: string; docs: ProjectDocument[]; p: Project; isAdmin: boolean; canUpload: boolean; required: boolean; onAdd: () => void }) {
+function Group({ label, docs, p, isAdmin, canUpload, required, onAdd, statuses }: { label: string; docs: ProjectDocument[]; p: Project; isAdmin: boolean; canUpload: boolean; required: boolean; onAdd: () => void; statuses: DrawingStatuses }) {
   const [showOld, setShowOld] = useState(false);
   const current = docs.filter((d) => !d.supersededBy).sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
   const older = docs.filter((d) => d.supersededBy).sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
@@ -375,7 +393,7 @@ function Group({ label, docs, p, isAdmin, canUpload, required, onAdd }: { label:
       {current.length ? (
         <ul className="divide-y divide-slate-100 text-sm">
           {current.map((d) => (
-            <DocRow key={d.id} d={d} p={p} isAdmin={isAdmin} />
+            <DocRow key={d.id} d={d} p={p} isAdmin={isAdmin} statuses={statuses} />
           ))}
         </ul>
       ) : null}
@@ -388,7 +406,7 @@ function Group({ label, docs, p, isAdmin, canUpload, required, onAdd }: { label:
           {showOld ? (
             <ul className="divide-y divide-slate-100 text-sm">
               {older.map((d) => (
-                <DocRow key={d.id} d={d} p={p} isAdmin={isAdmin} older />
+                <DocRow key={d.id} d={d} p={p} isAdmin={isAdmin} older statuses={statuses} />
               ))}
             </ul>
           ) : null}
@@ -406,6 +424,8 @@ export function ProjectDocuments({ p, isAdmin, suggestFirst = false, title = "E.
   const canUpload = useCanUploadDocuments(p);
   const uploadTypes = useUploadTypes(p);
   const [uploadType, setUploadType] = useState<string | null>(null);
+  const { data: drawings } = useDrawings(p.id);
+  const statuses = useMemo(() => statusByDocument(drawings?.drawings ?? []), [drawings]);
   const all = useMemo(() => settings?.lists.documentTypes ?? [], [settings]);
   const active = all.filter((t) => !t.archived);
   const hasCurrent = (slot: string) => p.documents.some((d) => d.slot === slot && !d.supersededBy);
@@ -460,6 +480,7 @@ export function ProjectDocuments({ p, isAdmin, suggestFirst = false, title = "E.
                 isAdmin={isAdmin}
                 canUpload={canUpload && uploadTypes.some((t) => t.value === g.value)}
                 onAdd={() => setUploadType(g.value)}
+                statuses={statuses}
               />
             ))}
           </div>

@@ -13,6 +13,9 @@
 # testing
 /coverage
 
+# fonts and decoders of PDF.js, copied by scripts/copy-pdfjs.mjs
+/public/pdfjs/
+
 # next.js
 /.next/
 /out/
